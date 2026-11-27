@@ -30,6 +30,8 @@ import CMEChecklistModal from '../CMECreditValut/CMEChecklistModal';
 import { mergeConferencePage } from '../../Utils/Helpers/conferencePagination';
 import { nanoid } from '@reduxjs/toolkit';
 import { HomelistRequest } from '../../Redux/Reducers/GuestReducer';
+import { getConferenceSlug } from '../../Utils/Helpers/ConferenceCheckoutApi';
+import { getBannerUrl } from '../HomePage/GuestUserModule/utils/guestUserContentParsers';
 
 /**
  * Reusable Globalresult component.
@@ -148,6 +150,14 @@ const Globalresult = (props) => {
     const AuthReducer = useSelector(state => state.AuthReducer);
     const CreditVaultReducer = useSelector(state => state.CreditVaultReducer);
     const GuestReducer = useSelector(state => state.GuestReducer);
+    const topBanners = useMemo(() => {
+        const root = GuestReducer?.HomelistResponse?.data?.data
+            ? GuestReducer.HomelistResponse.data.data
+            : GuestReducer?.HomelistResponse?.data
+                ? GuestReducer.HomelistResponse.data
+                : GuestReducer?.HomelistResponse || {};
+        return root?.mobile_top_banners || root?.mobile_top_banner || root?.top_banners || root?.banners || [];
+    }, [GuestReducer?.HomelistResponse]);
     const dispatch = useDispatch();
     const {
         isConnected
@@ -452,7 +462,10 @@ const Globalresult = (props) => {
             goBackToGuestUser();
         } else if (props?.route?.params?.trig?.Realback == "cont") {
             props.navigation.goBack();
-        } else if (props?.route?.params?.trig?.backProps == "yes") {
+        } else if (
+            props?.route?.params?.trig?.backProps == "yes" ||
+            (!isGuestFlow && props?.route?.params?.trig?.beforetake === 'recommended')
+        ) {
             props.navigation.dispatch(
                 CommonActions.reset({
                     index: 0,
@@ -468,7 +481,7 @@ const Globalresult = (props) => {
         } else {
             props.navigation.goBack();
         }
-    }, [goBackToGuestUser, isGuestCmeFlow, props.navigation, props?.route?.params?.trig, props?.route?.params?.filterDatSh, hasAppliedFilters, hasFetchedResults, loading, isRouteRefreshing, storeAlldata.length]);
+    }, [goBackToGuestUser, isGuestCmeFlow, isGuestFlow, props.navigation, props?.route?.params?.trig, props?.route?.params?.filterDatSh, hasAppliedFilters, hasFetchedResults, loading, isRouteRefreshing, storeAlldata.length]);
     useEffect(() => {
         return () => {
             dispatch(clearCmeCourseData());
@@ -480,6 +493,7 @@ const Globalresult = (props) => {
 * @returns {boolean}
 */
         const onBackPress = () => {
+            if (props.navigation.isFocused?.() === false) return false;
             SearchBack()
             return true;
         };
@@ -490,7 +504,7 @@ const Globalresult = (props) => {
         );
 
         return () => backHandler.remove();
-    }, [SearchBack]);
+    }, [SearchBack, props.navigation]);
 
     useEffect(() => {
         if (props?.route?.params?.homeListPayload) {
@@ -792,6 +806,77 @@ const Globalresult = (props) => {
             .catch((err) => {
                 showErrorAlert("Please connect to internet", err);
             });
+
+        const searchSlug = getConferenceSlug(fullUrl || result || onlineName?.slug || rawUrl);
+        const searchName = String(
+            onlineName?.event_name ||
+            onlineName?.name ||
+            onlineName?.title ||
+            onlineName?.course_title ||
+            onlineName?.course_name ||
+            onlineName?.conference_name ||
+            onlineName?.banner_title ||
+            onlineName?.conference_title ||
+            ''
+        )
+            .toLowerCase()
+            .trim();
+
+        // Check if conference matches any GuestHeroSection top banner
+        let matchedBannerUrl = null;
+        if (Array.isArray(topBanners) && topBanners.length > 0) {
+            for (const banner of topBanners) {
+                const bannerHref = String(banner?.html_content || '').match(/<a[^>]*href=['"]([^'"]+)['"]/i)?.[1];
+                const bannerUrl = getBannerUrl(bannerHref ? { url: bannerHref.replace(/&amp;/gi, '&') } : banner);
+                const bannerSlug = getConferenceSlug(bannerUrl);
+                const titleMatch = String(banner?.html_content || '').match(/<h2[^>]*>([\s\S]*?)<\/h2>/i)?.[1]?.replace(/<[^>]*>/g, '').trim().toLowerCase();
+                const bannerTitle = String(
+                    titleMatch ||
+                    banner?.title ||
+                    banner?.course_title ||
+                    banner?.name ||
+                    banner?.banner_title ||
+                    banner?.conference_title ||
+                    banner?.course_name ||
+                    banner?.conference_name ||
+                    ''
+                )
+                    .toLowerCase()
+                    .trim();
+
+                const bannerId = banner?.id || banner?.conference_id;
+                const onlineId = onlineName?.id || onlineName?.conference_id;
+
+                if (
+                    (onlineId && bannerId && String(onlineId) === String(bannerId)) ||
+                    (searchSlug && bannerSlug && searchSlug.toLowerCase() === bannerSlug.toLowerCase()) ||
+                    (searchName && bannerTitle && (searchName === bannerTitle || searchName.includes(bannerTitle) || bannerTitle.includes(searchName)))
+                ) {
+                    matchedBannerUrl = bannerUrl;
+                    break;
+                }
+            }
+        }
+
+        if (matchedBannerUrl) {
+            let targetUrl = matchedBannerUrl || fullUrl;
+            if (targetUrl && !/^https?:\/\//i.test(targetUrl)) {
+                targetUrl = `https://www.emedevents.com/${targetUrl.replace(/^\/+/, '')}`;
+            }
+            props.navigation.navigate('GuestUser', {
+                deepLinkUrl: targetUrl,
+                url: targetUrl,
+                title:
+                    onlineName?.event_name ||
+                    onlineName?.name ||
+                    onlineName?.title ||
+                    onlineName?.course_title ||
+                    onlineName?.course_name ||
+                    onlineName?.conference_name ||
+                    '',
+            });
+            return;
+        }
 
         if (result) {
             const resolvedRealback =

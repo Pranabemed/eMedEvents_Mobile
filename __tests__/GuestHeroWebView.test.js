@@ -87,7 +87,32 @@ test('web links and new windows stay internal; external schemes are blocked', ()
     expect(web.props.onShouldStartLoadWithRequest({url})).toBe(false);
   }
   act(() => web.props.onOpenWindow({nativeEvent: {targetUrl: 'https://example.org/register'}}));
-  expect(screen.UNSAFE_getByType('WebView').props.source.uri).toBe('https://example.org/register');
+  expect(mockInjectJavaScript).toHaveBeenLastCalledWith('window.location.assign("https://example.org/register"); true;');
+  expect(screen.UNSAFE_getByType('WebView').props.source.uri).toBe('https://example.com/conference');
+});
+test.each(['header', 'hardware'])('updates link opens again after %s back', back => {
+  const {screen} = setup();
+  const targetUrl = 'https://example.org/conference-updates';
+  const openUpdates = () => act(() => screen.UNSAFE_getByType('WebView').props.onOpenWindow({nativeEvent: {targetUrl}}));
+  openUpdates();
+  act(() => screen.UNSAFE_getByType('WebView').props.onNavigationStateChange({canGoBack: true, url: targetUrl}));
+  if (back === 'header') fireEvent.press(screen.getByLabelText('Back'));
+  else act(() => screen.UNSAFE_getByType(Modal).props.onRequestClose());
+  act(() => screen.UNSAFE_getByType('WebView').props.onNavigationStateChange({canGoBack: false, url: 'https://example.com/conference'}));
+  mockInjectJavaScript.mockClear();
+  openUpdates();
+  expect(mockInjectJavaScript).toHaveBeenCalledWith(`window.location.assign(${JSON.stringify(targetUrl)}); true;`);
+});
+test('the same conference deep link opens again after returning home', () => {
+  const navigation = {navigate: jest.fn(), setParams: jest.fn()};
+  const props = {topBanners: [], navigation, width: 390};
+  const url = 'https://www.emedevents.com/cme/psychedelics-in-clinical-medicine-2027';
+  const screen = render(<GuestHeroSection {...props} deepLinkUrl={url} />);
+  fireEvent.press(screen.getByLabelText('Back'));
+  screen.rerender(<GuestHeroSection {...props} deepLinkUrl={null} />);
+  expect(screen.UNSAFE_queryByType('WebView')).toBeNull();
+  screen.rerender(<GuestHeroSection {...props} deepLinkUrl={url} />);
+  expect(screen.UNSAFE_getByType('WebView').props.source.uri).toBe(url);
 });
 test('Android Back uses web history first, then closes the page', () => {
   const {screen} = setup();
@@ -589,4 +614,78 @@ test('all titles across the conference are styled bold and body text is normaliz
   expect(cardTitle.style.setProperty).not.toHaveBeenCalledWith('font-weight', 'normal', 'important');
   expect(bodyPara.style.setProperty).toHaveBeenCalledWith('font-weight', 'normal', 'important');
   expect(installedStyle.textContent).toContain('font-weight: 700 !important');
+});
+
+test('Help button and Zendesk widget functionality are completely removed and blocked', () => {
+  const {screen} = setup();
+  const web = screen.UNSAFE_getByType('WebView');
+
+  // Verify onShouldStartLoadWithRequest blocks Zendesk / Zopim network calls
+  expect(web.props.onShouldStartLoadWithRequest({url: 'https://static.zdassets.com/ekr/snippet.js?key=123'})).toBe(false);
+  expect(web.props.onShouldStartLoadWithRequest({url: 'https://emedevents.zendesk.com/embeddable'})).toBe(false);
+  expect(web.props.onShouldStartLoadWithRequest({url: 'https://v2.zopim.com/widget'})).toBe(false);
+
+  const vm = require('vm');
+  let installedStyle;
+  const helpButton = {
+    textContent: 'Help',
+    getAttribute: jest.fn(attr => attr === 'data-testid' ? 'launcher-label' : null),
+    setAttribute: jest.fn(),
+    style: {setProperty: jest.fn()},
+    remove: jest.fn(),
+    closest: jest.fn(),
+  };
+  const launcherIframe = {
+    id: 'launcher',
+    remove: jest.fn(),
+  };
+  const backTopDiv = {
+    className: 'ant-back-top',
+    remove: jest.fn(),
+    style: {setProperty: jest.fn()},
+    closest: jest.fn(),
+  };
+
+  const context = vm.createContext({
+    window: {},
+    location: {href: 'https://example.com/conference'},
+    document: {
+      head: {appendChild: style => { installedStyle = style; }},
+      getElementById: () => installedStyle,
+      createElement: () => ({setAttribute: jest.fn(), removeAttribute: jest.fn()}),
+      querySelector: () => null,
+      querySelectorAll: selector => {
+        if (selector.includes('#launcher') || selector.includes('launcher')) return [launcherIframe];
+        if (selector.includes('button, a')) return [helpButton];
+        if (selector.includes('ant-back-top')) return [backTopDiv];
+        return [];
+      },
+    },
+    MutationObserver: function () { this.observe = jest.fn(); },
+  });
+
+  vm.runInContext(web.props.injectedJavaScriptBeforeContentLoaded, context);
+  vm.runInContext(web.props.injectedJavaScript, context);
+
+  // Verify Zendesk global APIs and settings are suppressed
+  expect(context.window.zESettings.webWidget.chat.suppress).toBe(true);
+  expect(context.window.zESettings.webWidget.contactForm.suppress).toBe(true);
+  expect(context.window.zESettings.webWidget.helpCenter.suppress).toBe(true);
+  expect(typeof context.window.zE).toBe('function');
+
+  // Verify CSS hides launcher, webWidget, Help buttons, and data-testid launcher labels
+  expect(installedStyle.textContent).toContain('#launcher');
+  expect(installedStyle.textContent).toContain('#webWidget');
+  expect(installedStyle.textContent).toContain('[data-testid*="launcher" i]');
+  expect(installedStyle.textContent).toContain('[data-testid="launcher-label"]');
+  expect(installedStyle.textContent).toContain('[aria-label="Help" i]');
+  expect(installedStyle.textContent).toContain('.ant-back-top');
+  expect(installedStyle.textContent).toContain('.ant-back-top-icon');
+  expect(installedStyle.textContent).toContain('[class*="anticon-vertical-align-top" i]');
+
+  // Verify elements are removed
+  expect(launcherIframe.remove).toHaveBeenCalled();
+  expect(helpButton.setAttribute).toHaveBeenCalledWith('data-guest-hero-help', 'true');
+  expect(helpButton.remove).toHaveBeenCalled();
+  expect(backTopDiv.remove).toHaveBeenCalled();
 });

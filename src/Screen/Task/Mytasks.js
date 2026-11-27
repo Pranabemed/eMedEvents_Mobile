@@ -20,7 +20,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { stateDashboardRequest, stateDashboardSuccess } from '../../Redux/Reducers/DashboardReducer';
 import showErrorAlert from '../../Utils/Helpers/Toast';
 import connectionrequest from '../../Utils/Helpers/NetInfo';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { syncBucketTasksWithLicense } from '../../Utils/Helpers/LicenseTaskHelper';
 
 /**
@@ -34,6 +34,9 @@ const Mytasks = (props) => {
     console.log(props?.route?.params?.taskData, "props?.route?.params?.taskData?.taskData", props?.route?.params?.backget?.taskData)
     const { isConnected, fulldashbaord, setAddit, statepush } = useContext(AppContext);
     const dispatch = useDispatch();
+    const DashboardReducer = useSelector(state => state.DashboardReducer);
+    const dashboardData = DashboardReducer?.stateDashboardResponse?.data;
+    const dashboardActivities = useMemo(() => dashboardData?.my_activities || [], [dashboardData]);
     const routeCreditID = useMemo(() => {
         return (
             props?.route?.params?.taskData?.creditID ||
@@ -133,6 +136,42 @@ const Mytasks = (props) => {
         props?.route?.params?.backget?.taskData?.tasksKey ||
         null;
 
+    const liveTasksFromBucket = useMemo(() => {
+        if (bucketKey && dashboardData?.tasks_data?.[bucketKey] && Array.isArray(dashboardData.tasks_data[bucketKey])) {
+            return dashboardData.tasks_data[bucketKey];
+        }
+        return null;
+    }, [dashboardData, bucketKey]);
+
+    const resolveTaskPercentage = useCallback((item) => {
+        const raw = item?.completed_percentage;
+        if (raw !== undefined && raw !== null && raw !== '' && Number(raw) > 0) {
+            return Math.min(100, Math.max(0, Math.round(Number(raw))));
+        }
+        if (liveTasksFromBucket) {
+            const matchedTask = liveTasksFromBucket.find(t =>
+                (item?.id != null && (String(t?.id) === String(item.id) || String(t?.conference_id) === String(item.id) || String(t?.conferenceId) === String(item.id))) ||
+                (item?.conference_id != null && (String(t?.id) === String(item.conference_id) || String(t?.conference_id) === String(item.conference_id))) ||
+                (item?.conferenceId != null && (String(t?.id) === String(item.conferenceId) || String(t?.conferenceId) === String(item.conferenceId))) ||
+                (item?.title && t?.title && String(t.title).trim().toLowerCase() === String(item.title).trim().toLowerCase())
+            );
+            if (matchedTask?.completed_percentage != null && Number(matchedTask.completed_percentage) > 0) {
+                return Math.min(100, Math.max(0, Math.round(Number(matchedTask.completed_percentage))));
+            }
+        }
+        const matchedActivity = dashboardActivities.find(act =>
+            (item?.id != null && (String(act?.id) === String(item.id) || String(act?.conference_id) === String(item.id) || String(act?.conferenceId) === String(item.id))) ||
+            (item?.conference_id != null && (String(act?.id) === String(item.conference_id) || String(act?.conference_id) === String(item.conference_id))) ||
+            (item?.conferenceId != null && (String(act?.id) === String(item.conferenceId) || String(act?.conferenceId) === String(item.conferenceId))) ||
+            (item?.title && act?.title && String(act.title).trim().toLowerCase() === String(item.title).trim().toLowerCase())
+        );
+        if (matchedActivity?.completed_percentage != null && Number(matchedActivity.completed_percentage) > 0) {
+            return Math.min(100, Math.max(0, Math.round(Number(matchedActivity.completed_percentage))));
+        }
+        const fallback = Number(raw ?? 0);
+        return Number.isFinite(fallback) ? Math.min(100, Math.max(0, Math.round(fallback))) : 0;
+    }, [dashboardActivities, liveTasksFromBucket]);
+
     const rawTasks = useMemo(() => {
         const t1 = props?.route?.params?.taskData?.taskData;
         if (Array.isArray(t1) && t1.length > 0) return t1;
@@ -144,8 +183,15 @@ const Mytasks = (props) => {
     }, [props?.route?.params?.taskData, props?.route?.params?.backget]);
 
     const finalTask = useMemo(() => {
-        return syncBucketTasksWithLicense(rawTasks, activeCreditID, resolveLicenseStateName(), bucketKey);
-    }, [rawTasks, activeCreditID, resolveLicenseStateName, bucketKey]);
+        const synced = syncBucketTasksWithLicense(rawTasks, activeCreditID, resolveLicenseStateName(), bucketKey);
+        return synced.map(task => {
+            const pct = resolveTaskPercentage(task);
+            if (pct > 0 && Number(task?.completed_percentage ?? 0) !== pct) {
+                return { ...task, completed_percentage: pct };
+            }
+            return task;
+        });
+    }, [rawTasks, activeCreditID, resolveLicenseStateName, bucketKey, resolveTaskPercentage]);
 
     /**
 * Task action utility.
@@ -233,12 +279,10 @@ const Mytasks = (props) => {
             item?.is_course_started === 0 ||
             item?.is_course_started === false ||
             item?.is_started === 0;
-        const rawPct = item?.completed_percentage !== undefined && item?.completed_percentage !== null
-            ? Number(item.completed_percentage)
-            : 0;
-        const safeProgress = isStartCourse ? 0 : (rawPct !== null && Number.isFinite(rawPct)
+        const rawPct = resolveTaskPercentage(item);
+        const safeProgress = Number.isFinite(rawPct) && rawPct > 0
             ? Math.max(0, Math.min(100, Math.round(rawPct)))
-            : 0);
+            : (isStartCourse ? 0 : 0);
 
         return (
             <View style={styles.cardOuter}>
@@ -314,8 +358,8 @@ const Mytasks = (props) => {
                             </TouchableOpacity>
                         </View>
                     ) : (
-                        <View style={[styles.courseFooterRow, !(safeProgress > 0 && !isStartCourse) && { justifyContent: 'flex-end' }]}>
-                            {safeProgress > 0 && !isStartCourse ? (
+                        <View style={[styles.courseFooterRow, !(safeProgress > 0) && { justifyContent: 'flex-end' }]}>
+                            {safeProgress > 0 ? (
                                 <View style={styles.progressCol}>
                                     <ProgressBarLine
                                         tasks={tasks}

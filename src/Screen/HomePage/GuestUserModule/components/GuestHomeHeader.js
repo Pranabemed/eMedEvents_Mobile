@@ -22,7 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
  * Description: Guest home header component.
  * Purpose: Displays logo, state selector, sign-in action, and search CTA.
  */
-const GuestHomeHeaderComponent = ({ width, navigation, selectedState, stateCode, onOpenStatePicker, isUsaUser, renderTopOnly, renderSearchOnly }) => {
+const GuestHomeHeaderComponent = ({ width, navigation, selectedState, stateCode, onOpenStatePicker, isUsaUser, isSignedIn = false, renderTopOnly, renderSearchOnly }) => {
   const [stateModalVisible, setStateModalVisible] = useState(false);
   const [stateSearch, setStateSearch] = useState('');
   const [statesList, setStatesList] = useState([]);
@@ -154,9 +154,11 @@ const handleSignInPress = async () => {
                 <Icon name="keyboard-arrow-down" size={20} color={Colorpath.black} />
               </TouchableOpacity>
             )}
-            <TouchableOpacity style={styles.signInButton} onPress={handleSignInPress}>
-              <Text style={styles.signInText}>SIGN IN</Text>
-            </TouchableOpacity>
+            {isSignedIn != null && (
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={isSignedIn ? 'Dashboard' : 'Sign in'} style={[styles.signInButton, isSignedIn && { flexDirection: 'row', alignItems: 'center', gap: normalize(6) }]} onPress={isSignedIn ? () => navigation.navigate('TabNav', { initialRoute: 'Home', screen: 'Home' }) : handleSignInPress}>
+                {isSignedIn ? <><Icon name="dashboard" size={20} color="#FFFFFF" /><Text style={styles.signInText}>Dashboard</Text></> : <Text style={styles.signInText}>SIGN IN</Text>}
+              </TouchableOpacity>
+            )}
           </View>
         </View>
 
@@ -234,9 +236,11 @@ const handleSignInPress = async () => {
               <Icon name="keyboard-arrow-down" size={20} color={Colorpath.black} />
             </TouchableOpacity>
           )}
-          <TouchableOpacity style={styles.signInButton} onPress={handleSignInPress}>
-            <Text style={styles.signInText}>SIGN IN</Text>
-          </TouchableOpacity>
+          {isSignedIn != null && (
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={isSignedIn ? 'Dashboard' : 'Sign in'} style={[styles.signInButton, isSignedIn && { flexDirection: 'row', alignItems: 'center', gap: normalize(6) }]} onPress={isSignedIn ? () => navigation.navigate('TabNav', { initialRoute: 'Home', screen: 'Home' }) : handleSignInPress}>
+              {isSignedIn ? <><Icon name="dashboard" size={20} color="#FFFFFF" /><Text style={styles.signInText}>Dashboard</Text></> : <Text style={styles.signInText}>SIGN IN</Text>}
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 

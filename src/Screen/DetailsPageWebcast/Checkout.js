@@ -67,6 +67,7 @@ let status = "";
 const GOOGLE_API_KEY = 'AIzaSyBDnBivN-fdP6JxOcQFIyvhxIJSArru6Nk';
 import { SafeAreaView } from 'react-native-safe-area-context'
 import useCheckoutPersonalization from '../../Utils/Hooks/useCheckoutPersonalization';
+import { mainprofileRequest } from '../../Redux/Reducers/DashboardReducer';
 
 /**
  * Reusable Checkout component.
@@ -87,6 +88,7 @@ const Checkout = (props) => {
     let status1 = handledWebcastStatus.current;
     const AuthReducer = useSelector(state => state.AuthReducer);
     const DashboardReducer = useSelector(state => state.DashboardReducer);
+    const ProfileReducer = useSelector(state => state.ProfileReducer);
     console.log(DashboardReducer?.mainprofileResponse, "log-----------");
     const dispatch = useDispatch();
     const navigation = useNavigation();
@@ -571,6 +573,12 @@ const buildPaymentPrice = (source = {}, currentTicketSave = ticketSave) => {
     const isGuestCheckout = ['guest', 'guestuser'].includes(
         String(guestOrigin || '').toLowerCase()
     );
+    const isHeroCheckout = props?.route?.params?.checkoutSpan?.source === 'GuestHeroSection';
+    useEffect(() => {
+        if (isfocus && isHeroCheckout && !isGuestCheckout) {
+            dispatch(mainprofileRequest({}));
+        }
+    }, [isfocus, isHeroCheckout, isGuestCheckout, dispatch]);
     const guestCheckoutRouteParams = props?.route?.params?.checkoutSpan?.checkoutSpan
         ? {
             webCastURL: {
@@ -792,7 +800,8 @@ const buildPaymentPrice = (source = {}, currentTicketSave = ticketSave) => {
         : null;
     const allProfession = isGuestCheckout
         ? guestCheckoutProfile
-        : (DashboardReducer?.mainprofileResponse || AuthReducer?.loginResponse?.user || AuthReducer?.againloginsiginResponse?.user || AuthReducer?.verifymobileResponse?.user || finalverifyvault || finalProfession);
+        : [DashboardReducer?.mainprofileResponse, AuthReducer?.loginResponse?.user, AuthReducer?.againloginsiginResponse?.user, AuthReducer?.verifymobileResponse?.user, finalverifyvault, finalProfession]
+            .find(profile => profile && Object.keys(profile).length > 0);
     console.log(allProfession, "allprofesss=========");
     useEffect(() => {
         if (isGuestCheckout && !guestRegistrationFlowActive) {
@@ -1282,23 +1291,28 @@ const buildPaymentPrice = (source = {}, currentTicketSave = ticketSave) => {
         }
 
     }
+    const parseExpiryToYmd = (dateStr) => {
+        if (!dateStr || dateStr === '0000-00-00') return '';
+        const m = moment(dateStr, ['YYYY-MM-DD', 'MM-DD-YYYY', 'DD-MM-YYYY', 'YYYY-MM-DD HH:mm:ss', moment.ISO_8601]);
+        return m.isValid() ? m.format('YYYY-MM-DD') : String(dateStr);
+    };
+
+    useEffect(() => {
+        if (!license_expiry_date) return;
+        setFormData(previous => {
+            if (!previous || !previous.length) return previous;
+            if (previous[0]?.license_expiry_date === license_expiry_date) return previous;
+            const next = [...previous];
+            next[0] = { ...next[0], license_expiry_date };
+            return next;
+        });
+    }, [license_expiry_date]);
+
     useEffect(() => {
         if (isGuestCheckout && !guestRegistrationFlowActive) return;
-        if (ticketSave?.billing_address) {
-            const { zipcode, contact_no, country_name, state_name, city_name, address, country_id, state_id, city_id, callingCode } = ticketSave.billing_address;
-            console.log(zipcode, "zipcode=======");
-            if (zipcode) setZipcode(zipcode);
-            if (contact_no) setCellno(contact_no);
-            if (country_name) setCountry(country_name);
-            if (state_name) setState(state_name);
-            if (city_name) setCity(city_name);
-            if (address) setAddress(address);
-            if (country_id) setCountry_id(country_id);
-            if (state_id) setState_id(state_id);
-            if (city_id) setCity_id(city_id);
-            if (callingCode) SetDialcode(callingCode);
-        } else if (ticketSave) {
-            const { zipcode, contact_no, country_name, state_name, city_name, address, country_id, state_id, city_id, license_state_id, license_number, license_expiry_date, callingCode } = ticketSave;
+        const billing = ticketSave?.billing_address || ticketSave?.user_billing_address;
+        if (billing) {
+            const { zipcode, contact_no, country_name, state_name, city_name, address, country_id, state_id, city_id, callingCode, license_state_id, license_number, license_expiry_date, to_date, expiry_date } = billing;
             console.log(zipcode, "zipcode=======");
             if (zipcode) setZipcode(zipcode);
             if (contact_no) setCellno(contact_no);
@@ -1312,16 +1326,36 @@ const buildPaymentPrice = (source = {}, currentTicketSave = ticketSave) => {
             if (callingCode) SetDialcode(callingCode);
             if (license_state_id) setLicense_state_id(license_state_id);
             if (license_number) setLicense_number(license_number);
-            if (license_expiry_date) setLicense_expiry_date(license_expiry_date);
+            const exp = parseExpiryToYmd(license_expiry_date || to_date || expiry_date);
+            if (exp) setLicense_expiry_date(exp);
+        } else if (ticketSave) {
+            const { zipcode, contact_no, country_name, state_name, city_name, address, country_id, state_id, city_id, license_state_id, license_number, license_expiry_date, to_date, expiry_date, callingCode } = ticketSave;
+            console.log(zipcode, "zipcode=======");
+            if (zipcode) setZipcode(zipcode);
+            if (contact_no) setCellno(contact_no);
+            if (country_name) setCountry(country_name);
+            if (state_name) setState(state_name);
+            if (city_name) setCity(city_name);
+            if (address) setAddress(address);
+            if (country_id) setCountry_id(country_id);
+            if (state_id) setState_id(state_id);
+            if (city_id) setCity_id(city_id);
+            if (callingCode) SetDialcode(callingCode);
+            if (license_state_id) setLicense_state_id(license_state_id);
+            if (license_number) setLicense_number(license_number);
+            const exp = parseExpiryToYmd(license_expiry_date || to_date || expiry_date);
+            if (exp) setLicense_expiry_date(exp);
         }
     }, [ticketSave, isGuestCheckout, guestRegistrationFlowActive]);
     useEffect(() => {
         if (isGuestCheckout && !guestRegistrationFlowActive) return;
-        if (ticketSave) {
-            const { license_state_id, license_number, license_expiry_date } = ticketSave;
+        const source = ticketSave?.billing_address || ticketSave?.user_billing_address || ticketSave;
+        if (source) {
+            const { license_state_id, license_number, license_expiry_date, to_date, expiry_date } = source;
             if (license_state_id) setLicense_state_id(license_state_id);
             if (license_number) setLicense_number(license_number);
-            if (license_expiry_date) setLicense_expiry_date(license_expiry_date);
+            const exp = parseExpiryToYmd(license_expiry_date || to_date || expiry_date);
+            if (exp) setLicense_expiry_date(exp);
         }
     }, [ticketSave, isGuestCheckout, guestRegistrationFlowActive])
     useEffect(() => {
@@ -1330,6 +1364,19 @@ const buildPaymentPrice = (source = {}, currentTicketSave = ticketSave) => {
             const allDatashow = DashboardReducer?.mainprofileResponse?.user_address ||
                 DashboardReducer?.mainprofileResponse?.contact_information;
             const NpiNo = DashboardReducer?.mainprofileResponse?.professional_information?.npi_number;
+            const availableLicensures =
+                (Array.isArray(DashboardReducer?.mainprofileResponse?.licensures) && DashboardReducer.mainprofileResponse.licensures) ||
+                (Array.isArray(DashboardReducer?.dashboardResponse?.data?.licensures) && DashboardReducer.dashboardResponse.data.licensures) ||
+                (Array.isArray(DashboardReducer?.dashMbResponse?.data?.licensures) && DashboardReducer.dashMbResponse.data.licensures) ||
+                (Array.isArray(DashboardReducer?.dashPerResponse?.data?.licensures) && DashboardReducer.dashPerResponse.data.licensures) ||
+                (Array.isArray(ProfileReducer?.stateLicenseListResponse?.licensures) && ProfileReducer.stateLicenseListResponse.licensures) ||
+                [];
+            const primaryLic = availableLicensures[0] || {};
+            const rawExpiry = primaryLic?.to_date || primaryLic?.expiry_date || primaryLic?.license_expiry_date || primaryLic?.licence_expiry_date || primaryLic?.renewal_date;
+            const normalizedExpiry = rawExpiry && rawExpiry !== '0000-00-00' ? parseExpiryToYmd(rawExpiry) : '';
+            const licStateId = primaryLic?.license_state_id || primaryLic?.state_id;
+            const licNumber = primaryLic?.license_number;
+            const licStateName = primaryLic?.license_state_name || primaryLic?.state_name;
 
             let phoneNumberToUse = allDatashow?.contact_no;
             let callingCodeToUse = allDatashow?.contact_no ? allDatashow?.calling_code : null; // only use calling_code if contact_no exists
@@ -1363,16 +1410,23 @@ const buildPaymentPrice = (source = {}, currentTicketSave = ticketSave) => {
             }
 
             // ✅ Set address & profile data
-            PraticingState(allDatashow?.country_id);
-            cityReq(allDatashow?.state_id);
-            setZipcode(allDatashow?.zipcode);
-            setCountry(allDatashow?.country_name);
-            setState(allDatashow?.state_name);
-            setCity(allDatashow?.city_name);
-            setCountry_id(allDatashow?.country_id);
-            setState_id(allDatashow?.state_id);
-            setCity_id(allDatashow?.city_id);
-            setNpino(NpiNo);
+            if (allDatashow?.country_id) PraticingState(allDatashow?.country_id);
+            if (allDatashow?.state_id) cityReq(allDatashow?.state_id);
+            if (allDatashow?.zipcode) setZipcode(allDatashow?.zipcode);
+            if (allDatashow?.country_name) setCountry(allDatashow?.country_name);
+            if (allDatashow?.state_name) setState(allDatashow?.state_name);
+            if (allDatashow?.city_name) setCity(allDatashow?.city_name);
+            if (allDatashow?.country_id) setCountry_id(allDatashow?.country_id);
+            if (allDatashow?.state_id) setState_id(allDatashow?.state_id);
+            if (allDatashow?.city_id) setCity_id(allDatashow?.city_id);
+            if (NpiNo) setNpino(NpiNo);
+
+            if (primaryLic) {
+                if (licStateId && !license_state_id) setLicense_state_id(licStateId);
+                if (licNumber && !license_number) setLicense_number(licNumber);
+                if (normalizedExpiry && !license_expiry_date) setLicense_expiry_date(normalizedExpiry);
+                if (licStateName && !medicallics) setMedicallics(licStateName);
+            }
 
             // Replace autofilled/stale locations only when the saved contact address changes.
             if (allDatashow?.country_id || allDatashow?.country_name) {
@@ -1392,7 +1446,18 @@ const buildPaymentPrice = (source = {}, currentTicketSave = ticketSave) => {
                     setAddress(savedAddress.address);
                     setFormData(previous => {
                         const next = [...previous];
-                        next[0] = { ...next[0], ...savedAddress, countryLocationReset: true };
+                        next[0] = {
+                            ...next[0],
+                            ...savedAddress,
+                            countryLocationReset: true,
+                            ...(formattedCellNo ? { cellno: formattedCellNo } : {}),
+                            ...(callingCodeToUse ? { dialcode: callingCodeToUse } : {}),
+                            ...(NpiNo ? { npino: NpiNo } : {}),
+                            ...(licStateId ? { license_state_id: licStateId } : {}),
+                            ...(licNumber ? { license_number: licNumber } : {}),
+                            ...(normalizedExpiry ? { license_expiry_date: normalizedExpiry } : {}),
+                            ...(licStateName ? { medicallics: licStateName } : {}),
+                        };
                         return next;
                     });
                 }
@@ -1402,7 +1467,7 @@ const buildPaymentPrice = (source = {}, currentTicketSave = ticketSave) => {
             SetDialcode(callingCodeToUse || null);
             setCellno(formattedCellNo || "");
         }
-    }, [DashboardReducer?.mainprofileResponse, AuthReducer?.verifyResponse?.phone, isGuestCheckout]);
+    }, [DashboardReducer?.mainprofileResponse, DashboardReducer?.dashboardResponse?.data?.licensures, DashboardReducer?.dashMbResponse?.data?.licensures, DashboardReducer?.dashPerResponse?.data?.licensures, ProfileReducer?.stateLicenseListResponse?.licensures, AuthReducer?.verifyResponse?.phone, isGuestCheckout]);
 
 
     /**
@@ -1432,15 +1497,15 @@ const buildPaymentPrice = (source = {}, currentTicketSave = ticketSave) => {
 
 
     useEffect(() => {
-        if (ticketSave?.license_state_id) {
-            const targetId = ticketSave?.license_state_id;
-            const resultTake = slistpraticelic && slistpraticelic?.length > 0 && slistpraticelic.filter(item => item.id === targetId).map(item => ({ id: item.id, name: item.name }));
-            if (resultTake) {
-                setMedicallics(resultTake?.[0]?.name);
-                setLicense_state_id(resultTake?.[0]?.id);
+        const targetId = license_state_id || ticketSave?.billing_address?.license_state_id || ticketSave?.user_billing_address?.license_state_id || ticketSave?.license_state_id;
+        if (targetId) {
+            const resultTake = slistpraticelic && slistpraticelic?.length > 0 && slistpraticelic.filter(item => String(item.id) === String(targetId)).map(item => ({ id: item.id, name: item.name }));
+            if (resultTake && resultTake[0]?.name) {
+                setMedicallics(resultTake[0].name);
+                setLicense_state_id(resultTake[0].id);
             }
         }
-    }, [ticketSave, slistpraticelic])
+    }, [ticketSave, license_state_id, slistpraticelic])
     console.log(ticketSave, "ticketSave===========122", formData, DashboardReducer?.mainprofileResponse);
     useEffect(() => {
         let mounted = true;

@@ -150,6 +150,7 @@ const GuestUserContent = ({ guest }) => {
               onOpenStatePicker={() => openStatePicker('listing')}
               isUsaUser={guest?.isUsaUser}
               renderTopOnly={true}
+              isSignedIn={guest?.isSignedIn}
             />
           </View>
 
@@ -162,6 +163,7 @@ const GuestUserContent = ({ guest }) => {
               onOpenStatePicker={() => openStatePicker('listing')}
               isUsaUser={guest?.isUsaUser}
               renderSearchOnly={true}
+              isSignedIn={guest?.isSignedIn}
             />
           </View>
 

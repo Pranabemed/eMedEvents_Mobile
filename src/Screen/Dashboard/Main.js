@@ -56,6 +56,11 @@ const GUEST_PRIME_VERIFICATION_PENDING_KEY = 'GUEST_PRIME_VERIFICATION_PENDING';
  */
 const PRIME_MEMBERSHIP_SKIPPED_KEY = 'PrimeMembershipSkipped';
 /**
+ * Prime membership modal shown key constant.
+ * @returns {string}
+ */
+const PRIME_MEMBERSHIP_MODAL_SHOWN_KEY = 'PrimeMembershipModalShown';
+/**
  * Prime membership prompt pending key constant.
  * @returns {string}
  */
@@ -374,6 +379,7 @@ const Main = (props) => {
     setPrimeCardSessionSkipped
   } = useContext(AppContext);
   const isFocus = useIsFocused();
+  const dashboardScrollRef = useRef(null);
   const [focusedInput, setFocusedInput] = useState(null);
   const [linearText, setLinearText] = useState(true);
   const [showLine, setShowLine] = useState(false);
@@ -1167,6 +1173,11 @@ const Main = (props) => {
   }, [isFocus]);
   const [freeze, setFreeze] = useState(false);
   const shouldRenderDashboardContent = !shouldHoldSkeleton;
+  useLayoutEffect(() => {
+    if (isFocus && shouldRenderDashboardContent) {
+      dashboardScrollRef.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [isFocus, shouldRenderDashboardContent]);
   const normalizedFulldashbaord = useMemo(() => {
     const rawLicensures =
       (isExplicitNonUsaProfileAddr && Array.isArray(DashboardReducer?.dashboardResponse?.data?.licensures))
@@ -1280,12 +1291,16 @@ const Main = (props) => {
     const token_handle_vault = () => {
       (async () => {
         try {
-          const [board_special, profession_data, stablePrimeFlagRaw] = await Promise.all([
+          const [board_special, profession_data, stablePrimeFlagRaw, activeProfileRaw, primeModalShownRaw] = await Promise.all([
             AsyncStorage.getItem(constants.VERIFYSTATEDATA),
             AsyncStorage.getItem(constants.PROFESSION),
             AsyncStorage.getItem(constants.GUEST_PRIME_USER),
             AsyncStorage.getItem('activeProfile'),
+            AsyncStorage.getItem(PRIME_MEMBERSHIP_MODAL_SHOWN_KEY),
           ]);
+          if (primeModalShownRaw === 'true') {
+            primeStripAutoLaunchRef.current = true;
+          }
           const board_special_json = board_special ? JSON.parse(board_special) : null;
           const profession_data_json = profession_data ? JSON.parse(profession_data) : null;
           const professionSubscriptionUser = String(profession_data_json?.subscription_user || '').trim().toLowerCase();
@@ -1601,6 +1616,7 @@ const Main = (props) => {
         AsyncStorage.setItem('SessionPrimeSkipped', 'true'),
         AsyncStorage.setItem('PrimeMembershipSkipped', 'true'),
         AsyncStorage.setItem('activeProfile', 'SkipProfile'),
+        AsyncStorage.setItem(PRIME_MEMBERSHIP_MODAL_SHOWN_KEY, 'true'),
         AsyncStorage.removeItem('ExploreTrialClicked'),
       ]);
     } catch (error) {
@@ -1609,6 +1625,7 @@ const Main = (props) => {
   };
   const handlePrimeCardDismiss = () => {
     setPrimeadd(false);
+    AsyncStorage.setItem(PRIME_MEMBERSHIP_MODAL_SHOWN_KEY, 'true').catch(() => {});
   };
   /**
 * Handles guest prime explore trial.
@@ -1624,6 +1641,7 @@ const Main = (props) => {
       AsyncStorage.removeItem('SessionPrimeSkipped'),
       AsyncStorage.removeItem(CHECK_MEMBERSHIP_FORCE_NEW_PROFESSION_KEY),
       AsyncStorage.setItem('ExploreTrialClicked', 'true'),
+      AsyncStorage.setItem(PRIME_MEMBERSHIP_MODAL_SHOWN_KEY, 'true'),
     ]);
     setPrimeCardSessionSkipped(false);
     setForceNewProfession(false);
@@ -1651,6 +1669,7 @@ const Main = (props) => {
     await AsyncStorage.setItem('PrimeMembershipSkipped', 'false');
     await AsyncStorage.removeItem('SessionPrimeSkipped');
     await AsyncStorage.removeItem(PRIME_MEMBERSHIP_PROMPT_PENDING_KEY);
+    await AsyncStorage.setItem(PRIME_MEMBERSHIP_MODAL_SHOWN_KEY, 'true');
     require('react-native').DeviceEventEmitter.emit('ACTIVE_PROFILE_CHANGED', 'PrimeCard');
     await setGuestPrimeVerificationPending();
     setPrimeadd(false);
@@ -1753,8 +1772,8 @@ const Main = (props) => {
         }
 
         const isUsaLocation = (typeof isUsaCountryCode === 'function'
-          ? isUsaCountryCode(resolvedIpCountryCode)
-          : ['US', 'USA'].includes(String(resolvedIpCountryCode || '').trim().toUpperCase()));
+          ? isUsaCountryCode(resolvedIpCountryCode || nonUsaFlowState?.ipCountryCode)
+          : ['US', 'USA'].includes(String(resolvedIpCountryCode || nonUsaFlowState?.ipCountryCode || '').trim().toUpperCase()));
 
         if (primePromptVisibleRef.current && !isAnyGuestFlow) {
           return;
@@ -1879,7 +1898,7 @@ const Main = (props) => {
           return;
         }
 
-        const isNonUsaGuest = !isUsaLocation && !isUsa;
+        const isNonUsaGuest = !isUsaLocation;
         const accountAlreadyVerified = Boolean(
           (!isAnyGuestFlow || hasFreshVerifyResponse) &&
           user &&
@@ -2103,9 +2122,28 @@ const Main = (props) => {
       return;
     }
 
-    primeStripAutoLaunchRef.current = true;
-    primePromptVisibleRef.current = true;
-    setPrimeadd(true);
+    let isMounted = true;
+    (async () => {
+      try {
+        const modalShown = await AsyncStorage.getItem(PRIME_MEMBERSHIP_MODAL_SHOWN_KEY);
+        if (modalShown === 'true') {
+          primeStripAutoLaunchRef.current = true;
+          return;
+        }
+        if (!isMounted) return;
+        primeStripAutoLaunchRef.current = true;
+        await AsyncStorage.setItem(PRIME_MEMBERSHIP_MODAL_SHOWN_KEY, 'true');
+        if (!isMounted) return;
+        primePromptVisibleRef.current = true;
+        setPrimeadd(true);
+      } catch (err) {
+        console.log('Error checking prime modal shown key', err);
+      }
+    })();
+
+    return () => {
+      isMounted = false;
+    };
   }, [currentProfile, freeTrail, guestVerifyModalVisible, isAsyncStorageLoaded, isDrawerVisible, isFocus, isGuestPrimeReady, primeCardSessionSkipped, primeadd, shouldShowPrimeStrip, suppressAutomaticPrimePrompt]);
   /**
 * Set free trail utility.
@@ -2214,11 +2252,9 @@ const Main = (props) => {
   const isCurrentEmailVerified = checkUserEmailVerified(currentVerifyUserObj, AuthReducer?.verifyResponse, guestVerifyData);
   const isCurrentPhoneVerified = checkUserPhoneVerified(currentVerifyUserObj, AuthReducer?.verifyResponse, guestVerifyData);
   const currentPhoneVal = extractUserPhoneValue(currentVerifyUserObj, AuthReducer?.verifyResponse, guestVerifyData);
-  const isResolvedUsaLocation = (typeof isUsaCountryCode === 'function'
-    ? isUsaCountryCode(resolvedIpCountryCode)
-    : ['US', 'USA'].includes(String(resolvedIpCountryCode || '').trim().toUpperCase())) ||
-    currentVerifyUserObj?.usa_user === true || currentVerifyUserObj?.usa_user === 1 || currentVerifyUserObj?.usa_user === '1' ||
-    hasLicenseNumberAndState || hasAnyLicenseData || isAddressUsa;
+  const isResolvedUsaLocation = Boolean(typeof isUsaCountryCode === 'function'
+    ? isUsaCountryCode(resolvedIpCountryCode || nonUsaFlowState?.ipCountryCode)
+    : ['US', 'USA'].includes(String(resolvedIpCountryCode || nonUsaFlowState?.ipCountryCode || '').trim().toUpperCase()));
 
   const guestVerifyMode = useMemo(() => {
     if (!isCurrentEmailVerified) {
@@ -2247,14 +2283,12 @@ const Main = (props) => {
       (verifyPayload?.usa_user ? '+1' : '');
     const isEmailVerified = checkUserEmailVerified(verifyPayload, AuthReducer?.verifyResponse, guestVerifyData);
     const isPhoneVerified = checkUserPhoneVerified(verifyPayload, AuthReducer?.verifyResponse, guestVerifyData);
-    const isNonUsaUser = !(
+    const isUsaIpLocation = Boolean(
       String(resolvedIpCountryCode || '').trim().toUpperCase() === 'US' ||
       String(resolvedIpCountryCode || '').trim().toUpperCase() === 'USA' ||
-      hasLicenseNumberAndState ||
-      hasAnyLicenseData ||
-      isAddressUsa ||
-      (typeof hasUsaPrimeProfile === 'function' ? hasUsaPrimeProfile(DashboardReducer?.mainprofileResponse, verifyPayload, AuthReducer?.loginResponse?.user) : false)
+      (typeof isUsaCountryCode === 'function' && isUsaCountryCode(resolvedIpCountryCode || nonUsaFlowState?.ipCountryCode))
     );
+    const isNonUsaUser = !isUsaIpLocation;
     const phoneValue = extractUserPhoneValue(verifyPayload, AuthReducer?.verifyResponse, guestVerifyData);
 
     guestVerifyNavigationRef.current = true;
@@ -2288,7 +2322,7 @@ const Main = (props) => {
       return;
     }
 
-    if (!isNonUsaUser && !isPhoneVerified) {
+    if (isUsaIpLocation && !isPhoneVerified) {
       if (!phoneValue || String(phoneValue).trim() === '' || String(phoneValue).trim() === 'null') {
         props.navigation.navigate('AddMobile');
         return;
@@ -2429,6 +2463,7 @@ const Main = (props) => {
           <View style={{ flex: 1 }}>
             {shouldRenderDashboardContent ? (
               <ScrollView
+                ref={dashboardScrollRef}
                 style={{ flex: 1, backgroundColor: Colorpath.Pagebg }}
                 contentContainerStyle={{
                   flexGrow: 1,
@@ -2624,7 +2659,7 @@ const Main = (props) => {
               secondaryButtonText={shouldShowOnlyGetMembership ? undefined : (shouldShowPrimeCardActions && canExploreFreeTrial ? 'Get Prime Membership' : undefined)}
               onSecondaryAction={shouldShowOnlyGetMembership ? undefined : (shouldShowPrimeCardActions && canExploreFreeTrial ? handleGuestPrimeMembership : undefined)}
               showSkip={shouldShowOnlyGetMembership ? false : shouldShowPrimeCardActions}
-              onSkip={isSubscriptionExpiredSync ? () => setPrimeadd(false) : (shouldShowPrimeCardActions ? handleGuestPrimeSkip : undefined)}
+              onSkip={isSubscriptionExpiredSync ? () => { setPrimeadd(false); AsyncStorage.setItem(PRIME_MEMBERSHIP_MODAL_SHOWN_KEY, 'true').catch(() => {}); } : (shouldShowPrimeCardActions ? handleGuestPrimeSkip : undefined)}
               hidePrimaryButton={shouldShowOnlyGetMembership ? false : (canExploreFreeTrial && hideDefaultPrimaryButton)}
             />;
           })()}

@@ -96,6 +96,7 @@ const OnlineCourse = ({ loading, setLoading, fetchname, crediwhole, loadingdowns
     } = useContext(AppContext);
     const navigation = useNavigation();
     const CMEReducer = useSelector(state => state.CMEReducer);
+    const DashboardReducer = useSelector(state => state.DashboardReducer);
     const dispatch = useDispatch();
     const isFocus = useIsFocused();
     const statusRef = useRef("");
@@ -352,20 +353,54 @@ const fullDataRefresh = () => {
         }
     }, [isFocus, CMEReducer.cmeCourseRequestId, CMEReducer.status, CMEReducer.cmeCourseResponse, pageNum, limit, setLoading]);
 
+    const dashboardActivities = useMemo(() => {
+        return DashboardReducer?.stateDashboardResponse?.data?.my_activities || [];
+    }, [DashboardReducer?.stateDashboardResponse?.data?.my_activities]);
+
+    const getCoursePercentage = useCallback((item) => {
+        const raw = item?.completed_percentage;
+        if (raw !== undefined && raw !== null && raw !== '' && Number(raw) > 0) {
+            return Math.min(100, Math.max(0, Math.round(Number(raw))));
+        }
+        const matched = dashboardActivities.find(act =>
+            (item?.id != null && (String(act?.id) === String(item.id) || String(act?.conference_id) === String(item.id) || String(act?.conferenceId) === String(item.id))) ||
+            (item?.conference_id != null && (String(act?.id) === String(item.conference_id) || String(act?.conference_id) === String(item.conference_id))) ||
+            (item?.conferenceId != null && (String(act?.id) === String(item.conferenceId) || String(act?.conferenceId) === String(item.conferenceId))) ||
+            (item?.title && act?.title && String(act.title).trim().toLowerCase() === String(item.title).trim().toLowerCase())
+        );
+        if (matched?.completed_percentage !== undefined && matched?.completed_percentage !== null && matched?.completed_percentage !== '') {
+            const matchPct = Number(matched.completed_percentage);
+            if (Number.isFinite(matchPct) && matchPct > 0) {
+                return Math.min(100, Math.max(0, Math.round(matchPct)));
+            }
+        }
+        const fallback = Number(raw ?? 0);
+        return Number.isFinite(fallback) ? Math.min(100, Math.max(0, Math.round(fallback))) : 0;
+    }, [dashboardActivities]);
+
     const memoFilteredItems = useMemo(() => {
-        return storeAlldata?.filter(item => {
+        return (storeAlldata?.filter(item => {
             const type = parseInt(item?.conference_type);
             const excludedTypes = [1, 6, 34];
             return !excludedTypes.includes(type);
-        }) || [];
-    }, [storeAlldata]);
+        }) || []).map(item => {
+            const pct = getCoursePercentage(item);
+            if (pct > 0 && Number(item?.completed_percentage ?? 0) !== pct) {
+                return { ...item, completed_percentage: pct };
+            }
+            return item;
+        });
+    }, [storeAlldata, getCoursePercentage]);
 
     const memoCompltall = useMemo(() => {
-        return memoFilteredItems.filter(item => item?.completed_percentage === 100);
+        return memoFilteredItems.filter(item => Number(item?.completed_percentage) === 100);
     }, [memoFilteredItems]);
 
     const memoPendingall = useMemo(() => {
-        return memoFilteredItems.filter(item => item?.completed_percentage >= 0 && item?.completed_percentage <= 99);
+        return memoFilteredItems.filter(item => {
+            const pct = Number(item?.completed_percentage ?? 0);
+            return pct >= 0 && pct <= 99;
+        });
     }, [memoFilteredItems]);
 
     const memoDataAll = useMemo(() => {
@@ -478,10 +513,10 @@ const courserenderData = ({ item, index }) => {
             item?.is_course_started === 0 ||
             item?.is_course_started === false ||
             item?.is_started === 0;
-        const rawPercent = Number(item?.completed_percentage ?? 0);
-        const progressPercent = isStartCourse ? 0 : (Number.isFinite(rawPercent)
+        const rawPercent = getCoursePercentage(item);
+        const progressPercent = Number.isFinite(rawPercent) && rawPercent > 0
             ? Math.min(100, Math.max(0, Math.round(rawPercent)))
-            : 0);
+            : (isStartCourse ? 0 : (Number.isFinite(rawPercent) ? Math.min(100, Math.max(0, Math.round(rawPercent))) : 0));
         const isCourseCompleted = progressPercent === 100;
 
         return (

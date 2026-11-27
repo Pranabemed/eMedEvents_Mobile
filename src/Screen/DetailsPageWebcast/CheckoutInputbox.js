@@ -134,33 +134,6 @@ const CheckoutInputbox = ({ handleInputChangeeamilad, activeIndexc,
   const editedPhoneIndexes = useRef(new Set());
   const editedEmailIndexes = useRef(new Set());
   const emailInputRefs = useRef({});
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const checkoutScrollRef = useRef(null);
-
-  useEffect(() => {
-    const showSub = Keyboard.addListener(
-      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
-      (e) => {
-        setKeyboardHeight(e.endCoordinates.height);
-      }
-    );
-    const hideSub = Keyboard.addListener(
-      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
-      () => {
-        setKeyboardHeight(0);
-      }
-    );
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
-
-  const scrollToBottomInputs = () => {
-    setTimeout(() => {
-      checkoutScrollRef.current?.scrollToEnd({ animated: true });
-    }, 250);
-  };
   useEffect(() => {
     if (totalQuantity) {
       countryReq();
@@ -220,7 +193,7 @@ const CheckoutInputbox = ({ handleInputChangeeamilad, activeIndexc,
         return merged;
       }));
     }
-  }, [totalQuantity, firstname, lastname, emailad, professionad, speciality, speciality_id, npino, address, country, country_id, state, state_id, city, city_id, medicallics, license_number, license_expiry_date, cellno, dialcode, setFormData]);
+  }, [totalQuantity, firstname, lastname, emailad, professionad, speciality, speciality_id, npino, address, country, country_id, state, state_id, city, city_id, medicallics, license_number, license_expiry_date, cellno, dialcode, dateofbirth, setFormData]);
   console.log(selectedSpecialities, "selectedSpecialities=----------", formData, country_id, errorFlags);
   const [newState, setNewState] = useState("");
   const [newIndex, setNewIndex] = useState("");
@@ -1509,9 +1482,11 @@ const renderForms = () => {
                 {shouldShowMedicalLicenseState(index) ? (
                   <CustomInputTouchable
                     label={'License Expiry Date*'}
-                    value={formData[index]?.license_expiry_date && moment(formData[index]?.license_expiry_date, "YYYY-MM-DD", true).isValid()
-                      ? moment(formData[index]?.license_expiry_date).format("MM-DD-YYYY")
-                      : "" || ''}
+                    value={formData[index]?.license_expiry_date
+                      ? (moment(formData[index]?.license_expiry_date, ["YYYY-MM-DD", "MM-DD-YYYY", "DD-MM-YYYY", "YYYY-MM-DD HH:mm:ss", moment.ISO_8601]).isValid()
+                        ? moment(formData[index]?.license_expiry_date, ["YYYY-MM-DD", "MM-DD-YYYY", "DD-MM-YYYY", "YYYY-MM-DD HH:mm:ss", moment.ISO_8601]).format("MM-DD-YYYY")
+                        : formData[index]?.license_expiry_date)
+                      : ''}
                     placeholder={''}
                     placeholderTextColor="#949494"
                     rightIcon={<CalenderIcon name="calendar" size={25} color="#949494" />}
@@ -1644,7 +1619,6 @@ onBlur: () => handleBlur(index),
                   label='Zipcode*'
                   value={formData[index]?.zipcode || ''}
                   onChangeText={(val) => handleInputChange(index, 'zipcode', val)}
-                  onFocus={scrollToBottomInputs}
                   placeholder=''
                   placeholderTextColor="#949494"
                   keyboardType="default"
@@ -1670,7 +1644,6 @@ onBlur: () => handleBlur(index),
                     handleInputChange(index, 'cellno', formattedVal);
                     handleInputChanged(index, 'cellno', formattedVal);
                   }}
-                  onFocus={scrollToBottomInputs}
                   placeholder=""
                   placeholderTextColor="#949494"
                   keyboardType="phone-pad"
@@ -1951,7 +1924,6 @@ onBlur: () => handleBlur(index),
                   label='Zipcode*'
                   value={formData[index]?.zipcode || ''}
                   onChangeText={(val) => handleInputChange(index, 'zipcode', val)}
-                  onFocus={scrollToBottomInputs}
                   placeholder=''
                   placeholderTextColor="#949494"
                   keyboardType="default"
@@ -1977,7 +1949,6 @@ onBlur: () => handleBlur(index),
                     handleInputChange(index, 'cellno', formattedVal);
                     handleInputChanged(index, 'cellno', formattedVal);
                   }}
-                  onFocus={scrollToBottomInputs}
                   placeholder=""
                   placeholderTextColor="#949494"
                   keyboardType="phone-pad"
@@ -1999,12 +1970,11 @@ onBlur: () => handleBlur(index),
   };
   return (
     <ScrollView
-      ref={checkoutScrollRef}
       keyboardShouldPersistTaps="handled"
       nestedScrollEnabled={true}
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{
-        paddingBottom: keyboardHeight > 0 ? keyboardHeight + normalize(80) : normalize(30),
+        paddingBottom: normalize(10),
       }}
     >
       {spanroute?.cartData ? (

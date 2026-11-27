@@ -37,7 +37,7 @@ import Imagepath from '../../Themes/Imagepath';
 import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { isNonUsaAccount, readNonUsaFlowState, readNonUsaPermanentFlags, clearNonUsaFlowState, isUsaCountryCode } from '../../Utils/Helpers/nonUsaFlow';
-import { isPrimeSubscriptionActive } from '../../Utils/Helpers/primeSubscription';
+import { isPrimeSubscriptionActive, filterValidLicensures } from '../../Utils/Helpers/primeSubscription';
 import CertficateHandle from './FileCheck';
 
 /**
@@ -85,6 +85,7 @@ const DashoardVault = (props) => {
     const CreditVaultReducer = useSelector(state => state.CreditVaultReducer);
     const WebcastReducer = useSelector(state => state.WebcastReducer);
     const AuthReducer = useSelector(state => state.AuthReducer);
+    const ProfileReducer = useSelector(state => state.ProfileReducer);
     const isAccreditationUser =
         AuthReducer?.dircetloginResponse?.accreditation_user === true ||
         AuthReducer?.directloginResponse?.accreditation_user === true ||
@@ -425,69 +426,80 @@ const DashoardVault = (props) => {
             setAllProfessionData(CreditVaultReducer?.professionvaultResponse);
         }
     }, [CreditVaultReducer.status, CreditVaultReducer?.professionvaultResponse]);
+    const candidateLicenses = useMemo(() => {
+        const profileLicensures = ProfileReducer?.stateLicenseListResponse?.licensures;
+        if (Array.isArray(profileLicensures) && profileLicensures.length === 0) {
+            return [];
+        }
+        const source =
+            (Array.isArray(fulldashbaord) && fulldashbaord.length > 0)
+                ? fulldashbaord
+                : (DashboardReducer?.dashMbResponse?.data?.licensures?.length)
+                    ? DashboardReducer.dashMbResponse.data.licensures
+                    : (DashboardReducer?.dashboardResponse?.data?.licensures?.length)
+                        ? DashboardReducer.dashboardResponse.data.licensures
+                        : (DashboardReducer?.dashPerResponse?.data?.licensures?.length)
+                            ? DashboardReducer.dashPerResponse.data.licensures
+                            : (DashboardReducer?.mainprofileResponse?.licensures?.length)
+                                ? DashboardReducer.mainprofileResponse.licensures
+                                : (Array.isArray(profileLicensures) && profileLicensures.length > 0)
+                                    ? profileLicensures
+                                    : [];
+        return filterValidLicensures(source, profileLicensures);
+    }, [
+        fulldashbaord,
+        DashboardReducer?.dashMbResponse?.data?.licensures,
+        DashboardReducer?.dashboardResponse?.data?.licensures,
+        DashboardReducer?.dashPerResponse?.data?.licensures,
+        DashboardReducer?.mainprofileResponse?.licensures,
+        ProfileReducer?.stateLicenseListResponse?.licensures,
+    ]);
+
     useEffect(() => {
         const rawStateData =
             DashboardReducer?.stateMandatoryResponse?.state_data ||
             DashboardReducer?.stateMandatorySuccess?.state_data;
 
-        if (rawStateData && typeof rawStateData === 'object') {
-            const stateDataArray = Object.keys(rawStateData)
-                .filter(key => key !== '-1')
-                .map(key => ({
-                    ...rawStateData[key],
-                    state_id: key,
-                }));
-
-            if (stateDataArray.length > 0) {
-                setSelectCountrytopic(stateDataArray);
-                setClisttopic(stateDataArray);
-
-                const defaultState = stateDataArray.find(state => String(state.state_id) === String(stateid)) || stateDataArray[0];
-                setCertificatedata(defaultState);
-                setStatewise(defaultState?.state_name || "");
-                setStateid(defaultState?.state_id || "");
-                if (defaultState?.credits_data) {
-                    setCreditwise(prev => ({
-                        ...(prev || {}),
-                        ...defaultState,
-                        credits_data: defaultState.credits_data,
-                        certificates: defaultState.certificates || prev?.certificates,
+        if (candidateLicenses.length > 0) {
+            const validStateIds = new Set(candidateLicenses.map(s => String(s.state_id)));
+            let stateDataArray = [];
+            if (rawStateData && typeof rawStateData === 'object') {
+                stateDataArray = Object.keys(rawStateData)
+                    .filter(key => key !== '-1' && validStateIds.has(String(key)))
+                    .map(key => ({
+                        ...rawStateData[key],
+                        state_id: key,
                     }));
-                }
-                return;
             }
-        }
 
-        const licensures =
-            DashboardReducer?.dashMbResponse?.data?.licensures ||
-            DashboardReducer?.dashboardResponse?.data?.licensures;
+            const effectiveList = stateDataArray.length > 0 ? stateDataArray : candidateLicenses;
+            setSelectCountrytopic(effectiveList);
+            setClisttopic(effectiveList);
 
-        if (Array.isArray(licensures) && licensures.length > 0) {
-            const uniqueStates = licensures.filter((state, index, self) =>
-                index === self.findIndex(s => s.state_id === state.state_id && s.board_id === state.board_id)
-            );
-            setSelectCountrytopic(uniqueStates);
-            setClisttopic(uniqueStates);
-
-            const defaultState = uniqueStates.find(state => String(state.state_id) === String(stateid)) || uniqueStates[0];
+            const defaultState = effectiveList.find(state => String(state.state_id) === String(stateid)) || effectiveList[0];
             setCertificatedata(defaultState);
             setStatewise(defaultState?.state_name || defaultState?.board_data?.board_name || "");
             setStateid(defaultState?.state_id || "");
+            if (defaultState?.credits_data) {
+                setCreditwise(prev => ({
+                    ...(prev || {}),
+                    ...defaultState,
+                    credits_data: defaultState.credits_data,
+                    certificates: defaultState.certificates || prev?.certificates,
+                }));
+            }
             return;
         }
 
-        if (!rawStateData && (!licensures || licensures.length === 0)) {
-            setSelectCountrytopic([]);
-            setClisttopic([]);
-            setCertificatedata(null);
-            setStatewise("");
-            setStateid("");
-        }
+        setSelectCountrytopic([]);
+        setClisttopic([]);
+        setCertificatedata(null);
+        setStatewise("");
+        setStateid("");
     }, [
-        JSON.stringify(DashboardReducer?.stateMandatoryResponse?.state_data),
-        JSON.stringify(DashboardReducer?.stateMandatorySuccess?.state_data),
-        JSON.stringify(DashboardReducer?.dashMbResponse?.data?.licensures),
-        JSON.stringify(DashboardReducer?.dashboardResponse?.data?.licensures),
+        candidateLicenses,
+        DashboardReducer?.stateMandatoryResponse?.state_data,
+        DashboardReducer?.stateMandatorySuccess?.state_data,
         stateid,
     ]);
 
@@ -682,14 +694,9 @@ const DashoardVault = (props) => {
     };
     const isPhysicianProf = validHandles.has(getDisplayProfession(userObj));
 
-    const dashboardLicenses = DashboardReducer?.dashMbResponse?.data?.licensures || DashboardReducer?.dashboardResponse?.data?.licensures || DashboardReducer?.dashPerResponse?.data?.licensures || DashboardReducer?.mainprofileResponse?.licensures || [];
-    const stateDataVault = DashboardReducer?.stateMandatoryResponse?.state_data || DashboardReducer?.stateMandatorySuccess?.state_data;
-    const hasUsaLicenseData =
-        (Array.isArray(dashboardLicenses) && dashboardLicenses.length > 0) ||
-        (stateDataVault && Object.keys(stateDataVault).some(key => key !== '-1')) ||
-        (Array.isArray(selectCountrytopic) && selectCountrytopic.length > 0) ||
-        Boolean(AuthReducer?.staticdataResponse?.state) ||
-        Boolean(creditwise?.license_number || licesense || DashboardReducer?.mainprofileResponse?.license_number);
+    const dashboardLicenses = candidateLicenses;
+    const hasActualLicensures = candidateLicenses.length > 0;
+    const hasUsaLicenseData = hasActualLicensures;
 
     const isNonUsaUser = !isUsaProfile && !hasUsaLicenseData && !(isPhysicianProf && hasUsaLicenseData) && (nonUsaFlowState?.isNonUsa === true || isNonUsaAccount(userObj || {}, nonUsaFlowState));
 
@@ -699,13 +706,8 @@ const DashoardVault = (props) => {
             setNonUsaFlowState(null);
         }
     }, [isUsaProfile, hasUsaLicenseData, nonUsaFlowState]);
-    const hasAnyLicenseData = dashboardLicenses.length > 0 || Boolean(creditwise?.license_number || licesense);
+    const hasAnyLicenseData = hasActualLicensures;
     const allProfTake = (isProfileReady && currentProfile !== 'SkipProfile' && validHandles.has(getDisplayProfession(userObj))) || hasUsaLicenseData;
-    const shouldShowAddLicenseCard =
-        !isNonUsaUser &&
-        isPhysicianProf &&
-        !fulldashbaord?.length &&
-        (currentProfile === 'SkipProfile' || !allProfTake || nonUsaPermanentFlags?.stateLicenseFlowCompleted === true);
     const nonUsaStateData = DashboardReducer?.stateMandatoryResponse?.state_data || DashboardReducer?.stateMandatorySuccess?.state_data;
     const nonUsaCertificates = nonUsaStateData?.['-1']?.certificates;
     let hasNonUsaCertificates = false;
@@ -716,6 +718,11 @@ const DashoardVault = (props) => {
             hasNonUsaCertificates = Object.values(nonUsaCertificates).flatMap((value) => (Array.isArray(value) ? value : [value])).filter(Boolean).length > 0;
         }
     }
+    const shouldShowAddLicenseCard =
+        !isNonUsaUser &&
+        isPhysicianProf &&
+        !hasActualLicensures &&
+        !hasNonUsaCertificates;
 
     const allProfession = AuthReducer?.loginResponse?.user?.profession || storedAuthUser?.profession || AuthReducer?.againloginsiginResponse?.user?.profession || AuthReducer?.verifymobileResponse?.user?.profession || finalverifyvault?.profession || finalProfession?.profession;
     useEffect(() => {
@@ -1030,8 +1037,8 @@ const DashoardVault = (props) => {
                                     </View>
                                 </View>
                             </View>
-                        ) : isNonUsaUser ? (
-                            <CertficateHandle navigation={navigation} route={{ params: { isNonUsaUser: isNonUsaUser } }} />
+                        ) : (isNonUsaUser || !hasActualLicensures) ? (
+                            <CertficateHandle navigation={navigation} route={{ params: { isNonUsaUser: isNonUsaUser, boardID: { state_id: '-1' } } }} />
                         ) : (
                             <>
                                 <View style={{ marginTop: normalize(10) }}>
@@ -1073,9 +1080,7 @@ const DashoardVault = (props) => {
                                                 fontWeight: "600"
                                             }}>
                                                 State License{
-                                                    selectCountrytopic && selectCountrytopic.length > 0 ? ` (${selectCountrytopic.length})` :
-                                                        AuthReducer?.staticdataResponse?.state ? ` (${AuthReducer.staticdataResponse.state})` :
-                                                            ''
+                                                    selectCountrytopic && selectCountrytopic.length > 0 ? ` (${selectCountrytopic.length})` : ' (0)'
                                                 }
                                             </Text>
                                         </TouchableOpacity>

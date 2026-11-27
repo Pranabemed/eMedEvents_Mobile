@@ -1,4 +1,4 @@
-import DropDownHeader, { DropdownList, DropdownOption, dropdownStyles } from '../../../../Components/DropDownHeader';
+import { DropdownList, DropdownOption, dropdownStyles } from '../../../../Components/DropDownHeader';
 /**
  * Guest profession popup reusable component module. Provides a React Native UI building block used across screens. Exported members: POPUP_SHOWN_KEY, getDisplayValue, normalizeList, normalizeProfessionResponse, normalizeSpecialtyResponse, GuestProfessionPopup, validateEmail, styles.
  */
@@ -268,7 +268,12 @@ export /**
     }, []);
 
     useEffect(() => {
-      if (!visible) {
+      const closeDropdowns = () => {
+      setProfessionOpen(false);
+      setSpecialtyOpen(false);
+    };
+
+    if (!visible) {
         resetState();
         return;
       }
@@ -311,12 +316,12 @@ export /**
     }, [fetchProfessions, fetchSpecialties, resetState, visible]);
 
     const professionLabel = useMemo(
-      () => (profession ? profession : 'Select Profession'),
+      () => profession || 'Select Profession',
       [profession],
     );
 
     const specialtyLabel = useMemo(
-      () => (specialty ? specialty : 'Select Specialty'),
+      () => specialty || 'Select Specialty',
       [specialty],
     );
 
@@ -480,6 +485,11 @@ export /**
       closeAndPersist();
     }, [closeAndPersist]);
 
+    const closeDropdowns = () => {
+      setProfessionOpen(false);
+      setSpecialtyOpen(false);
+    };
+
     if (!visible) {
       return null;
     }
@@ -495,10 +505,10 @@ export /**
         useNativeDriverForBackdrop
         hideModalContentWhileAnimating
         statusBarTranslucent
-        onBackButtonPress={handleSkip}
-        onBackdropPress={handleSkip}
+        onBackButtonPress={professionOpen || specialtyOpen ? closeDropdowns : handleSkip}
+        onBackdropPress={professionOpen || specialtyOpen ? closeDropdowns : handleSkip}
       >
-        <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
+        <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right', 'bottom']} onTouchStart={closeDropdowns}>
           <KeyboardAvoidingView
             style={styles.container}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -541,9 +551,12 @@ export /**
                   Share your profession, specialty, and email so we can recommend CME/CE activities that match your interests and send timely course-related notifications.{'\n\n'}We use this information only to personalize your CME/CE experience, send reminders, and relevant notifications. It will not be used for marketing or promotions.
                 </Text>
 
-                <View style={styles.fieldWrap}>
+                <View style={styles.fieldWrap} onTouchStart={event => {
+                  event.stopPropagation();
+                  setSpecialtyOpen(false);
+                }}>
                   <Text style={styles.fieldLabel}>
-                    <Text style={styles.required}>* </Text>Select Profession
+                    Profession <Text style={styles.required}>*</Text>
                   </Text>
                   <TouchableOpacity
                     style={[
@@ -551,6 +564,8 @@ export /**
                       professionOpen && styles.selectorActive,
                       errors.profession ? styles.selectorError : null,
                     ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Profession"
                     onPress={() => {
                       setProfessionOpen(prev => !prev);
                       setSpecialtyOpen(false);
@@ -570,7 +585,6 @@ export /**
 
                   {professionOpen ? (
                     <View style={styles.dropdownShell}>
-                      <DropDownHeader standardized title="Profession" onClosePress={() => setProfessionOpen(false)} />
                       {professionLoading ? (
                         <View style={styles.loaderWrap}>
                           <ActivityIndicator color={Colorpath.ButtonColr} />
@@ -611,9 +625,12 @@ export /**
                   ) : null}
                 </View>
 
-                <View style={styles.fieldWrap}>
+                <View style={styles.fieldWrap} onTouchStart={event => {
+                  event.stopPropagation();
+                  setProfessionOpen(false);
+                }}>
                   <Text style={styles.fieldLabel}>
-                    <Text style={styles.required}>* </Text>Select Specialty
+                    Specialty <Text style={styles.required}>*</Text>
                   </Text>
                   <TouchableOpacity
                     style={[
@@ -622,6 +639,8 @@ export /**
                       specialtyOpen && styles.selectorActive,
                       errors.specialty ? styles.selectorError : null,
                     ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Specialty"
                     onPress={() => {
                       if (!profession || specialtyLoading) {
                         return;
@@ -645,7 +664,6 @@ export /**
 
                   {specialtyOpen ? (
                     <View style={styles.dropdownShell}>
-                      <DropDownHeader standardized title="Specialty" onClosePress={() => setSpecialtyOpen(false)} />
                       {specialtyLoading ? (
                         <View style={styles.loaderWrap}>
                           <ActivityIndicator color={Colorpath.ButtonColr} />
@@ -736,7 +754,7 @@ export /**
                     borderRadius={normalize(8)}
                     backgroundColor={!isFormValid || isSubmitting ? '#8DA0E5' : Colorpath.ButtonColr}
                     color={Colorpath.white}
-                    fontSize={normalize(13.5)}
+                    fontSize={normalize(13)}
                     fontFamily={Fonts.InterBold}
                   />
 
@@ -793,7 +811,7 @@ const styles = StyleSheet.create({
     flex: 1,
     color: Colorpath.ButtonColr,
     fontFamily: Fonts.InterBold,
-    fontSize: normalize(14.5),
+    fontSize: normalize(15),
     lineHeight: normalize(20),
   },
   closeButton: {
@@ -812,8 +830,8 @@ const styles = StyleSheet.create({
   description: {
     color: '#52607A',
     fontFamily: Fonts.InterRegular,
-    fontSize: normalize(11.5),
-    lineHeight: normalize(16),
+    fontSize: normalize(13),
+    lineHeight: normalize(20),
     marginBottom: normalize(8),
   },
   fieldWrap: {
@@ -822,7 +840,7 @@ const styles = StyleSheet.create({
   fieldLabel: {
     color: '#111827',
     fontFamily: Fonts.InterSemiBold,
-    fontSize: normalize(12.5),
+    fontSize: normalize(13),
     marginBottom: normalize(4),
   },
   required: {
@@ -865,7 +883,7 @@ const styles = StyleSheet.create({
   emailInput: {
     color: '#111827',
     fontFamily: Fonts.InterMedium,
-    fontSize: normalize(12.5),
+    fontSize: normalize(13),
     padding: 0,
     minHeight: normalize(20),
   },
@@ -873,7 +891,7 @@ const styles = StyleSheet.create({
     flex: 1,
     color: '#111827',
     fontFamily: Fonts.InterMedium,
-    fontSize: normalize(12.5),
+    fontSize: normalize(13),
     paddingRight: normalize(10),
   },
   placeholderText: {
@@ -883,7 +901,7 @@ const styles = StyleSheet.create({
     marginTop: normalize(3),
     color: '#D11A2A',
     fontFamily: Fonts.InterRegular,
-    fontSize: normalize(11),
+    fontSize: normalize(13),
   },
   dropdownShell: {
     marginTop: normalize(8),
@@ -910,14 +928,14 @@ const styles = StyleSheet.create({
   loaderText: {
     color: '#51607B',
     fontFamily: Fonts.InterMedium,
-    fontSize: normalize(11.5),
+    fontSize: normalize(13),
   },
   emptyText: {
     paddingVertical: normalize(12),
     textAlign: 'center',
     color: '#6B7280',
     fontFamily: Fonts.InterRegular,
-    fontSize: normalize(11.5),
+    fontSize: normalize(13),
   },
   optionRow: {
     minHeight: normalize(40),
@@ -935,7 +953,7 @@ const styles = StyleSheet.create({
     flex: 1,
     color: '#111827',
     fontFamily: Fonts.InterRegular,
-    fontSize: normalize(12.5),
+    fontSize: normalize(13),
     paddingRight: normalize(8),
   },
   optionTextSelected: {
@@ -957,6 +975,6 @@ const styles = StyleSheet.create({
   skipText: {
     color: Colorpath.ButtonColr,
     fontFamily: Fonts.InterSemiBold,
-    fontSize: normalize(12),
+    fontSize: normalize(13),
   },
 });

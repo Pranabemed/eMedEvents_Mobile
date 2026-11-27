@@ -113,11 +113,13 @@ const GuestSpecialitySearch = props => {
   const WebcastReducer = useSelector(state => state.WebcastReducer);
   const GuestReducer = useSelector(state => state.GuestReducer);
   const topBanners = useMemo(() => {
-    const homeData =
-      GuestReducer?.HomelistResponse?.data && typeof GuestReducer?.HomelistResponse?.data === 'object'
-        ? GuestReducer?.HomelistResponse?.data
-        : GuestReducer?.HomelistResponse || {};
-    return homeData?.mobile_top_banners || homeData?.top_banners || homeData?.banners || [];
+    const root =
+      GuestReducer?.HomelistResponse?.data?.data
+        ? GuestReducer.HomelistResponse.data.data
+        : GuestReducer?.HomelistResponse?.data
+          ? GuestReducer.HomelistResponse.data
+          : GuestReducer?.HomelistResponse || {};
+    return root?.mobile_top_banners || root?.mobile_top_banner || root?.top_banners || root?.banners || [];
   }, [GuestReducer?.HomelistResponse]);
   const taskData = useMemo(() => {
     const base = props?.route?.params?.taskData || {};
@@ -332,12 +334,26 @@ const GuestSpecialitySearch = props => {
         const bannerUrl = getBannerUrl(bannerHref ? {url: bannerHref.replace(/&amp;/gi, '&')} : banner);
         const bannerSlug = getConferenceSlug(bannerUrl);
         const titleMatch = String(banner?.html_content || '').match(/<h2[^>]*>([\s\S]*?)<\/h2>/i)?.[1]?.replace(/<[^>]*>/g, '').trim().toLowerCase();
-        const bannerTitle = String(titleMatch || banner?.title || banner?.course_title || banner?.name || banner?.banner_title || banner?.conference_title || '')
+        const bannerTitle = String(
+          titleMatch ||
+          banner?.title ||
+          banner?.course_title ||
+          banner?.name ||
+          banner?.banner_title ||
+          banner?.conference_title ||
+          banner?.course_name ||
+          banner?.conference_name ||
+          ''
+        )
           .toLowerCase()
           .trim();
 
+        const bannerId = banner?.id || banner?.conference_id;
+        const dataId = data?.id || data?.conference_id;
+
         if (
-          (searchSlug && bannerSlug && searchSlug === bannerSlug) ||
+          (dataId && bannerId && String(dataId) === String(bannerId)) ||
+          (searchSlug && bannerSlug && searchSlug.toLowerCase() === bannerSlug.toLowerCase()) ||
           (searchName && bannerTitle && (searchName === bannerTitle || searchName.includes(bannerTitle) || bannerTitle.includes(searchName)))
         ) {
           matchedBannerUrl = bannerUrl;
@@ -346,19 +362,7 @@ const GuestSpecialitySearch = props => {
       }
     }
 
-    const isWebConference = Boolean(
-      matchedBannerUrl ||
-      detailUrl.includes('/cme/') ||
-      detailUrl.includes('cme') ||
-      detailUrl.includes('medical-') ||
-      detailUrl.includes('hybrid') ||
-      detailUrl.includes('in-person') ||
-      detailUrl.includes('events') ||
-      detailUrl.includes('meeting') ||
-      (detailUrl && !detailUrl.includes('webcast'))
-    );
-
-    if (isWebConference) {
+    if (matchedBannerUrl) {
       let targetUrl = matchedBannerUrl || detailUrl;
       if (targetUrl && !/^https?:\/\//i.test(targetUrl)) {
         targetUrl = `https://www.emedevents.com/${targetUrl.replace(/^\/+/, '')}`;

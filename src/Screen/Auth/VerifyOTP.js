@@ -267,6 +267,11 @@ const verifyHandle = () => {
         }
     };
     const [isModalVisible, setModalVisible] = useState(false);
+    useEffect(() => {
+        if (!isFocus) {
+            setModalVisible(false);
+        }
+    }, [isFocus]);
         /**
  * Toggle modal utility.
  * @returns {void}
@@ -308,7 +313,7 @@ const resendEmailOTP = () => {
             })
     }
 
-    if (status == '' || AuthReducer.status != status) {
+    if (isFocus && (status == '' || AuthReducer.status != status)) {
         switch (AuthReducer.status) {
             case 'Auth/verifyemailRequest':
                 status = AuthReducer.status;

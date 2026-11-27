@@ -581,7 +581,7 @@ export default function DrawerModal(props) {
     }
   }, [hasMainAddr, hasFallbackAddr, isMainAddrUsa, isFallbackAddrUsa, isUsaIpAddress, nonUsaFlowState]);
   const physicianMenuItems = useMemo(() => [
-    { id: 0, name: "Dashboard", img: Imagepath.FourDot },
+    { id: 0, name: "Home", img: Imagepath.Home },
     { id: 1, name: "My CME/CE Courses ", img: Imagepath.CreditCard },
     { id: 2, name: "State Required Courses", img: Imagepath.GradCap },
     { id: 3, name: "Board Review Courses", img: Imagepath.BookBoard },
@@ -591,7 +591,7 @@ export default function DrawerModal(props) {
   ], []);
 
   const otherMenuItems = useMemo(() => [
-    { id: 0, name: "Dashboard", img: Imagepath.FourDot },
+    { id: 0, name: "Home", img: Imagepath.Home },
     { id: 1, name: "My CME/CE Courses ", img: Imagepath.CreditCard },
     { id: 5, name: "Transactions", img: Imagepath.CreditCard, nestedItems: [{ id: 0, name: "Registrations" }, { id: 1, name: "Subscriptions Transaction" }, { id: 2, name: "Wallet Transactions" }, { id: 3, name: "Subscriptions" }] },
     { id: 6, name: "Interested Conferences", img: Imagepath.IntConf },
@@ -779,7 +779,7 @@ export default function DrawerModal(props) {
           if (item?.id == 0) {
             const getAda = fulldashbaord?.[0];
             setAddit(getAda);
-            navigateSmooth("TabNav");
+            navigateSmooth("GuestUser");
           } else if (item?.id == 1) {
             navigateSmooth("Course", {
               taskData: { statid: takedata?.board_id, creditID: takedata },
@@ -1122,9 +1122,9 @@ export default function DrawerModal(props) {
                   />
                   <Text
                     numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
+                    adjustsFontSizeToFit={false}
                     style={{
+                      flexShrink: 1,
                       fontFamily: Fonts.InterSemiBold,
                       fontSize: normalize(11.5),
                       color: Colorpath.ButtonColr || "#0284C7",

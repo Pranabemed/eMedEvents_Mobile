@@ -71,6 +71,29 @@ const buildProfessionLabel = (profession, professionType) => {
  * @returns {*}
  */
 const Tab = createBottomTabNavigator();
+
+// Match visible artwork size, accounting for padding inside the 72px PNGs.
+const TabArtwork = ({ source, color }) => {
+  const artworkWidth = source === Imagepath.FourDot ? 54 : source === Imagepath.Menubar ? 72 : 60;
+  const artworkCenterY = source === Imagepath.Profile ? 34.5 : source === Imagepath.DocVault ? 38.5 : 36;
+  const size = normalize(18) * 72 / artworkWidth;
+  return (
+    <View style={{ width: normalize(25), height: normalize(23) }}>
+      <Image
+        source={source}
+        style={{
+          position: 'absolute',
+          width: size,
+          height: size,
+          left: (normalize(25) - size) / 2,
+          top: normalize(23) / 2 - artworkCenterY * size / 72,
+          tintColor: color,
+          resizeMode: 'contain',
+        }}
+      />
+    </View>
+  );
+};
 /**
  * Tab screen component.
  * @returns {JSX.Element}
@@ -166,6 +189,10 @@ function TabScreen() {
       height: normalize(60) + bottomInset,
       paddingBottom: bottomInset,
       paddingTop: normalize(6),
+    } : Platform.OS === 'ios' ? {
+      height: Math.max(49, normalize(23) + 26) + insets.bottom,
+      paddingBottom: insets.bottom,
+      paddingTop: 0,
     } : {}),
   };
   useEffect(() => {
@@ -274,8 +301,15 @@ function TabScreen() {
             : Array.isArray(fulldashbaord) && fulldashbaord.length > 0
               ? fulldashbaord
               : [];
-    if (!licensures?.length) return;
     const profileLicensures = ProfileReducer?.stateLicenseListResponse?.licensures;
+    if (Array.isArray(profileLicensures) && profileLicensures.length === 0) {
+      setFulldashbaord([]);
+      return;
+    }
+    if (!licensures?.length) {
+      setFulldashbaord([]);
+      return;
+    }
     const uniqueStates = filterValidLicensures(licensures, profileLicensures);
     setFulldashbaord(uniqueStates);
     if (uniqueStates?.length > 0) {
@@ -299,7 +333,7 @@ function TabScreen() {
       );
       licHandl(latestProfessionLabel);
     }
-  }, [DashboardReducer?.status, DashboardReducer?.dashPerResponse?.data?.licensures, DashboardReducer?.mainprofileResponse?.professional_information, AuthReducer?.signupResponse?.user, ProfileReducer?.latestProfessionInfo, wholeProf]);
+  }, [DashboardReducer?.status, DashboardReducer?.dashPerResponse?.data?.licensures, DashboardReducer?.mainprofileResponse?.professional_information, AuthReducer?.signupResponse?.user, ProfileReducer?.latestProfessionInfo, ProfileReducer?.stateLicenseListResponse?.licensures, wholeProf]);
   /**
 * Navigation helper that exposes state dashboard data behavior.
 * @param {*} id - Input value.
@@ -579,11 +613,18 @@ function TabScreen() {
         userObj?.is_non_usa === '0'
       );
 
-  const dashboardLicenses = DashboardReducer?.dashboardResponse?.data?.licensures || DashboardReducer?.dashMbResponse?.data?.licensures || [];
-  const hasLicensures = Array.isArray(dashboardLicenses) && dashboardLicenses.length > 0;
+  const profileLicensures = ProfileReducer?.stateLicenseListResponse?.licensures;
+  const rawDashboardLicenses =
+    (Array.isArray(fulldashbaord) && fulldashbaord.length > 0)
+      ? fulldashbaord
+      : (DashboardReducer?.dashboardResponse?.data?.licensures || DashboardReducer?.dashMbResponse?.data?.licensures || DashboardReducer?.dashPerResponse?.data?.licensures || []);
+  const validDashboardLicenses = (Array.isArray(profileLicensures) && profileLicensures.length === 0)
+    ? []
+    : filterValidLicensures(rawDashboardLicenses, profileLicensures);
+  const hasLicensures = Array.isArray(validDashboardLicenses) && validDashboardLicenses.length > 0;
   const stateData = DashboardReducer?.stateMandatoryResponse?.state_data || DashboardReducer?.stateMandatorySuccess?.state_data;
   const hasNonUsaStateData = Boolean(stateData?.['-1']);
-  const hasUsaData = (stateData && Object.keys(stateData).some(key => key !== '-1')) || hasLicensures;
+  const hasUsaData = hasLicensures;
 
   const isNonUsaZeroLicenseUser = (!hasLicensures && hasNonUsaStateData) || route?.params?.isNonUsaUser === true || route?.params?.params?.isNonUsaUser === true;
   const isNonUsaUser = isNonUsaZeroLicenseUser || (!isUsaProfile && !hasUsaData && (nonUsaFlowState?.isNonUsa === true || isNonUsaAccount(userObj || {}, nonUsaFlowState)));
@@ -624,7 +665,7 @@ function TabScreen() {
     return () => unsubscribe();
   }, [isConnected]);
   const resolvedHomeComponent = nettrue == false ? MainInt : Main;
-  const useVaultDashboard = Boolean(allProfTake && fulldashbaord?.length !== 0);
+  const useVaultDashboard = Boolean(allProfTake && hasLicensures && fulldashbaord?.length !== 0);
   const resolvedContactComponent = useVaultDashboard ? DashoardVault : creditVaultComponent;
   const resolvedContactInitialParams = useVaultDashboard
     ? { detectmain: "newadd" }
@@ -637,7 +678,24 @@ function TabScreen() {
         unmountOnBlur: false,
         freezeOnBlur: false,
         keyboardHidesTabBar: true,
-        tabBarShowLabel: false,
+        tabBarShowLabel: Platform.OS === 'ios',
+        ...(Platform.OS === 'ios' ? {
+          tabBarLabelPosition: 'below-icon',
+          tabBarActiveTintColor: Colorpath.ButtonColr,
+          tabBarInactiveTintColor: '#999999',
+          tabBarIconStyle: {
+            width: normalize(25),
+            height: normalize(23),
+            flexShrink: 0,
+          },
+          tabBarLabelStyle: {
+            fontSize: 10,
+            lineHeight: 14,
+            marginTop: 2,
+            fontFamily: Fonts.InterSemiBold,
+            textAlign: 'center',
+          },
+        } : {}),
         headerShown: false,
         sceneStyle: {
           backgroundColor: Colorpath.Pagebg,
@@ -682,7 +740,7 @@ function TabScreen() {
       })}
     >
       {[
-        { name: "Home", component: resolvedHomeComponent, icon: Imagepath.Home, label: "Home" },
+        { name: "Home", component: resolvedHomeComponent, icon: Imagepath.FourDot, label: "Dashboard" },
         { name: "Profiles", component: ProfileMain, icon: Imagepath.Profile, label: "Profile" },
         { name: "Contact", component: resolvedContactComponent, icon: Imagepath.DocVault, label: "Credits" },
       ]
@@ -695,6 +753,7 @@ function TabScreen() {
               ? resolvedContactInitialParams
               : { detectmain: "newadd", suppressAutomaticPrimePrompt: item.name === "Home" && suppressAutomaticPrimePrompt }}
             options={{
+              ...(Platform.OS === 'ios' ? { tabBarLabel: item.label } : {}),
               /**
 * Navigation helper that exposes tab bar icon behavior.
 * @param {Object} props - Input object.
@@ -702,6 +761,11 @@ function TabScreen() {
 * @returns {JSX.Element}
 */
               tabBarIcon: ({ focused }) => {
+                if (Platform.OS === 'ios') {
+                  return (
+                    <TabArtwork source={item.icon} color={focused ? Colorpath.ButtonColr : '#999999'} />
+                  );
+                }
                 if (item?.label?.trim() == "Credits" && (tabsub || isSubscriptionExpiredSync)) {
                   return (
                     <Pressable onPress={() => setTabmodal(true)} style={{ alignItems: 'center', justifyContent: 'center' }}>
@@ -763,13 +827,26 @@ function TabScreen() {
         name="Volts"
         component={Menu}
         options={{
+          ...(Platform.OS === 'ios' ? {
+            tabBarLabel: 'Menu',
+            tabBarLabelStyle: {
+              fontSize: 10,
+              lineHeight: 14,
+              marginTop: 2,
+              fontFamily: Fonts.InterSemiBold,
+              textAlign: 'center',
+              color: visible ? Colorpath.ButtonColr : '#999999',
+            },
+          } : {}),
           /**
 * Navigation helper that exposes tab bar icon behavior.
 * @param {Object} props - Input object.
 * @param {*} props.focused - Nested property value.
 * @returns {JSX.Element}
 */
-          tabBarIcon: ({ focused }) => (
+          tabBarIcon: ({ focused }) => Platform.OS === 'ios' ? (
+            <TabArtwork source={Imagepath.Menubar} color={visible ? Colorpath.ButtonColr : '#999999'} />
+          ) : (
             <>
               <Image
                 source={Imagepath.Menubar}

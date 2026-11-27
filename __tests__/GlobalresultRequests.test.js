@@ -39,6 +39,45 @@ const reply = (store, request, data, creator = cmeCourseSuccess) => act(() => st
 
 beforeEach(() => connectionrequest.mockImplementation(() => Promise.resolve(true)));
 
+test.each(['header', 'hardware'])('Dashboard recommended results return to Dashboard via %s back without stack history', async back => {
+  const listener = jest.spyOn(BackHandler, 'addEventListener');
+  const {screen} = setup();
+  await flush();
+  try {
+    act(() => {
+      if (back === 'hardware') {
+        expect(listener.mock.calls.filter(([event]) => event === 'hardwareBackPress').at(-1)[1]()).toBe(true);
+      } else {
+        screen.UNSAFE_getAllByType('PageHeader')[0].props.onBackPress();
+      }
+    });
+    expect(navigation.dispatch).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'RESET',
+      payload: {index: 0, routes: [{name: 'TabNav', params: {initialRoute: 'Home'}}]},
+    }));
+    expect(navigation.goBack).not.toHaveBeenCalled();
+  } finally {
+    screen.unmount();
+    listener.mockRestore();
+  }
+});
+
+test('unfocused results do not consume hardware back', async () => {
+  const listener = jest.spyOn(BackHandler, 'addEventListener');
+  navigation.isFocused = () => false;
+  const {screen} = setup();
+  await flush();
+  try {
+    expect(listener.mock.calls.filter(([event]) => event === 'hardwareBackPress').at(-1)[1]()).toBe(false);
+    expect(navigation.dispatch).not.toHaveBeenCalled();
+    expect(navigation.goBack).not.toHaveBeenCalled();
+  } finally {
+    screen.unmount();
+    delete navigation.isFocused;
+    listener.mockRestore();
+  }
+});
+
 test.each([
   ['webinar', 'Live Webinar', false],
   ['webinar', 'Live Webinar', true],

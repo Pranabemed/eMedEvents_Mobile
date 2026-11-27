@@ -80,7 +80,12 @@ const resetToTabHome = () => {
                 if (hasExistingLicenseData || permanentFlags?.stateLicenseFlowCompleted) {
                     resetToTabHome();
                 } else {
-                    navigation?.navigate(name);
+                    navigation?.dispatch(
+                        CommonActions.reset({
+                            index: 0,
+                            routes: [{ name: name }],
+                        })
+                    );
                 }
                 return;
             }

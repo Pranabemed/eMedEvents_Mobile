@@ -11,8 +11,8 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { webcastDeatilsRequest } from '../../../../Redux/Reducers/WebcastReducer';
 import { CONFERENCE_CHECKOUT_API_BASE, getConferenceSlug } from '../../../../Utils/Helpers/ConferenceCheckoutApi';
-import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Image, InteractionManager, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Image, InteractionManager, Modal, Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import SkeletonPlaceholder from 'react-native-skeleton-placeholder';
 import { WebView } from 'react-native-webview';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -41,6 +41,68 @@ import useConferenceCheckout, { conferenceCheckoutScript } from '../../../Global
 const bannerPageStylesScript = `
   (function () {
     try {
+      if (!window.__guestHeroZendeskBlocked) {
+        window.__guestHeroZendeskBlocked = true;
+        window.zESettings = {
+          webWidget: {
+            chat: { suppress: true },
+            contactForm: { suppress: true },
+            helpCenter: { suppress: true },
+            talk: { suppress: true },
+            answerBot: { suppress: true },
+            launcher: { label: { '*': '' } },
+            offset: { mobile: { horizontal: '-99999px', vertical: '-99999px' } }
+          }
+        };
+        var noop = function () {};
+        window.zE = function (action, method) {
+          if (action === 'webWidget' && (method === 'show' || method === 'open')) return;
+          if (action === 'messenger' && (method === 'show' || method === 'open')) return;
+        };
+        window.zE.hide = noop;
+        window.zE.show = noop;
+        window.zE.close = noop;
+        window.zE.open = noop;
+
+        if (document.createElement) {
+          var origCreateElement = document.createElement;
+          document.createElement = function (tagName) {
+            var el = origCreateElement.apply(document, arguments);
+            if (el && typeof tagName === 'string' && tagName.toLowerCase() === 'script') {
+              try {
+                var origSetAttr = el.setAttribute;
+                if (origSetAttr) {
+                  el.setAttribute = function (name, val) {
+                    if (name === 'src' && /zdassets\\.com|zendesk\\.com|zopim\\.com/i.test(String(val || ''))) return;
+                    return origSetAttr.apply(el, arguments);
+                  };
+                }
+                Object.defineProperty(el, 'src', {
+                  set: function (val) {
+                    if (/zdassets\\.com|zendesk\\.com|zopim\\.com/i.test(String(val || ''))) {
+                      if (el.removeAttribute) el.removeAttribute('src');
+                      return;
+                    }
+                    if (origSetAttr) origSetAttr.call(el, 'src', val);
+                    else el.src = val;
+                  },
+                  get: function () {
+                    return (el.getAttribute && el.getAttribute('src')) || '';
+                  }
+                });
+              } catch (_) {}
+            }
+            return el;
+          };
+        }
+      }
+    } catch (_) {}
+    var deferStyleUpdates = ${Platform.OS === 'ios'};
+    if (deferStyleUpdates && window.__guestHeroScheduleStyles) {
+      window.__guestHeroScheduleStyles(true);
+      return;
+    }
+    try {
       var meta = document.querySelector('meta[name="viewport"]');
       if (!meta) {
         meta = document.createElement('meta');
@@ -60,6 +122,10 @@ const bannerPageStylesScript = `
         style.id = styleId;
       }
       var css = [
+        '.ant-back-top, .ant-back-top *, .ant-back-top-content, .ant-back-top-icon, [class*="ant-back-top" i], [class*="ant-back-top" i] *, [class*="back-top" i], [class*="back-top" i] *, [class*="backtop" i], [class*="backtop" i] *, [class*="back_top" i], [class*="back_top" i] *, [class*="ant-float-btn" i], [class*="ant-float-btn" i] *, [class*="anticon-vertical-align-top" i], [class*="anticon-vertical-align-top" i] *, [data-icon="vertical-align-top"], [data-icon="vertical-align-top"] *, [aria-label*="vertical-align-top" i], [aria-label*="vertical-align-top" i] * { display: none !important; visibility: hidden !important; pointer-events: none !important; opacity: 0 !important; width: 0 !important; height: 0 !important; max-width: 0 !important; max-height: 0 !important; position: absolute !important; left: -9999px !important; top: -9999px !important; z-index: -99999 !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; }',
+        // Keep website Help/Helpdesk launchers and Zendesk Web Widget out of the in-app conference view.
+        '#launcher, #webWidget, iframe#launcher, iframe#webWidget, iframe[name="launcher"], iframe[name="webWidget"], iframe[id*="launcher" i], iframe[id*="webWidget" i], iframe[id*="zendesk" i], iframe[id*="zopim" i], iframe[name*="launcher" i], iframe[name*="webWidget" i], iframe[name*="zendesk" i], iframe[data-testid*="launcher" i], iframe[title*="launcher" i], iframe[title*="widget" i], iframe[title*="help" i], iframe[title*="information" i], iframe[title*="chat" i], iframe[src*="zendesk" i], iframe[src*="zdassets" i], iframe[src*="zopim" i], [data-testid*="launcher" i], [data-testid="launcher-label"], [data-testid*="webWidget" i], .zopim, .zEWidget-launcher, [class*="zEWidget" i], #ze-snippet, [data-guest-hero-help], [id*="helpdesk" i], [class*="helpdesk" i], [id*="help-desk" i], [class*="help-desk" i], [id*="help_desk" i], [class*="help_desk" i], [aria-label="Help" i], [aria-label="Helpdesk" i], [aria-label="Help desk" i], [aria-label*="help" i], [aria-label*="helpdesk" i], iframe[title="Help" i], iframe[title="Helpdesk" i] { display: none !important; visibility: hidden !important; pointer-events: none !important; opacity: 0 !important; width: 0 !important; height: 0 !important; max-width: 0 !important; max-height: 0 !important; position: absolute !important; left: -9999px !important; top: -9999px !important; z-index: -99999 !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; }',
+        '[data-guest-hero-register]::before, [data-guest-hero-register]::after, [data-guest-hero-register] *::before, [data-guest-hero-register] *::after, [data-guest-hero-register] :is(svg, img, i, [class*="icon" i]) { display: none !important; }',
         'html, body { touch-action: pan-x pan-y !important; -webkit-text-size-adjust: 100% !important; }',
         'header[class*="Hero_navbar__"], footer[class*="Footer_footer__"], header:not(main header):not(article header):not(section header):not(aside header), footer:not(main footer):not(article footer):not(section footer):not(aside footer), #header, #footer, #site-header, #site-footer, .site-header, .site-footer, [role="banner"], [role="contentinfo"] { display: none !important; }',
         // Legacy templates use div/nav wrappers instead of semantic header/footer tags.
@@ -155,6 +221,49 @@ const bannerPageStylesScript = `
       ].join(' ');
       if (style.textContent !== css) style.textContent = css;
       if (isNew) parent.appendChild(style);
+      try {
+        if (document.querySelectorAll) {
+          var zendeskNodes = document.querySelectorAll(
+            '#launcher, #webWidget, iframe#launcher, iframe#webWidget, iframe[name="launcher"], iframe[name="webWidget"], iframe[id*="launcher" i], iframe[id*="webWidget" i], iframe[id*="zendesk" i], iframe[id*="zopim" i], iframe[title*="launcher" i], iframe[title*="widget" i], iframe[title*="help" i], iframe[title*="information" i], iframe[data-testid*="launcher" i], iframe[src*="zdassets" i], iframe[src*="zendesk" i], .zopim, .zEWidget-launcher, [class*="zEWidget" i], #ze-snippet, [data-testid*="launcher" i], [data-testid="launcher-label"], script[src*="zdassets.com"], script[src*="zendesk.com"], script[src*="zopim.com"]'
+          );
+          for (var zi = 0; zi < zendeskNodes.length; zi++) {
+            try { zendeskNodes[zi].remove(); } catch (_) {}
+          }
+          var helpControls = document.querySelectorAll('button, a, [role="button"], span, div, p');
+          for (var helpIndex = 0; helpIndex < helpControls.length; helpIndex++) {
+            var helpControl = helpControls[helpIndex];
+            var helpText = (helpControl.textContent || '').trim();
+            var isHelpWord = /^help(?:\\s*desk)?$/i.test(helpText);
+            var isHelpTestId = (helpControl.getAttribute && helpControl.getAttribute('data-testid') === 'launcher-label') ||
+                               (helpControl.className && String(helpControl.className).indexOf('launcher') !== -1 && isHelpWord);
+            if (isHelpWord || isHelpTestId) {
+              helpControl.setAttribute('data-guest-hero-help', 'true');
+              var helpTarget = (helpControl.closest && helpControl.closest('#launcher, [data-testid*="launcher" i], button, a, [role="button"], div')) || helpControl;
+              helpTarget.setAttribute('data-guest-hero-help', 'true');
+              if (helpTarget.style) {
+                helpTarget.style.setProperty('display', 'none', 'important');
+                helpTarget.style.setProperty('visibility', 'hidden', 'important');
+                helpTarget.style.setProperty('pointer-events', 'none', 'important');
+              }
+              try { helpTarget.remove(); } catch (_) {}
+            }
+          }
+          var backTopNodes = document.querySelectorAll(
+            '.ant-back-top, [class*="ant-back-top" i], [class*="back-top" i], [class*="backtop" i], [class*="back_top" i], [class*="ant-float-btn" i], [class*="anticon-vertical-align-top" i], [data-icon="vertical-align-top"], [aria-label*="vertical-align-top" i]'
+          );
+          for (var bti = 0; bti < backTopNodes.length; bti++) {
+            var btNode = backTopNodes[bti];
+            var btTarget = (btNode.closest && btNode.closest('.ant-back-top, [class*="ant-back-top" i], [class*="back-top" i], [class*="backtop" i], [class*="back_top" i], [class*="ant-float-btn" i]')) || btNode;
+            if (btTarget && btTarget.style) {
+              btTarget.style.setProperty('display', 'none', 'important');
+              btTarget.style.setProperty('visibility', 'hidden', 'important');
+              btTarget.style.setProperty('pointer-events', 'none', 'important');
+              btTarget.style.setProperty('opacity', '0', 'important');
+            }
+            try { btTarget.remove(); } catch (_) {}
+          }
+        }
+      } catch (_) {}
       try {
         // Only the first page title gets compact hero line-height, even when later sections also use h1.
         var primaryTitle = null;
@@ -461,13 +570,32 @@ const bannerPageStylesScript = `
             var isVenueAccommodationTitle = /^(?:conference)?venue(?:and|amp)?accom{1,2}odations?$/.test(normalizedConferenceLabel);
             if (!isVenueAccommodationTitle && conferenceLabel.querySelector('h1, h2, h3, h4, h5, h6, p, div, button, a, input, ul, ol, table')) continue;
             var isExistingConferenceTitle = /^(?:conferencetopics?|conferenceagenda|whattoexpectat|conferenceregistration|proceedtopay|conferencehighlights?)/.test(normalizedConferenceLabel);
-            var isAdditionalBoldTitle = /^(?:welcomemessage(?:from)?(?:the|our)?(?:co)?(?:chairs?|founders?)|(?:conference)?venue|accommodations?|localattractions?|faqs?$|(?:faqs?)?frequentlyaskedquestions(?:faqs?)?$)/.test(normalizedConferenceLabel);
-            if (!isExistingConferenceTitle && !isAdditionalBoldTitle && !isVenueAccommodationTitle) continue;
+            var isAdditionalBoldTitle = /^(?:welcomemessage(?:from|by)?(?:the|our)?(?:co)?(?:chairs?|founders?)|(?:conference)?venue|accommodations?|localattractions?|faqs?$|(?:faqs?)?frequentlyaskedquestions(?:faqs?)?$)/.test(normalizedConferenceLabel);
+            var isTicketName = /^(?:physicians?|nursesappspharmacists|nurses?pas?|residents?fellows?|posterpresenters?|students?|industryothers?)$/.test(normalizedConferenceLabel) ||
+              ((window.__nativeConferenceSelection || {}).tickets || []).some(function (ticket) {
+                return ticket.name && ticket.name.toLowerCase().replace(/[^a-z0-9]/g, '') === normalizedConferenceLabel;
+              });
+            var isTicketPrice = /^(?:(?:US\\s*)?[$€£₹]\\s*[\\d,]+(?:\\.\\d{1,2})?|(?:USD|EUR|GBP|INR)\\s*[\\d,]+(?:\\.\\d{1,2})?|[\\d,]+(?:\\.\\d{1,2})?\\s*(?:USD|EUR|GBP|INR))$/i.test(conferenceLabelText);
+            if (!isExistingConferenceTitle && !isAdditionalBoldTitle && !isVenueAccommodationTitle && !isTicketName && !isTicketPrice) continue;
             if (isExistingConferenceTitle) increaseConferenceTitleSize(conferenceLabel);
             conferenceLabel.style.setProperty('font-weight', '700', 'important');
             var conferenceLabelChildren = conferenceLabel.querySelectorAll('*');
             for (var clc = 0; clc < conferenceLabelChildren.length; clc++) {
               conferenceLabelChildren[clc].style.setProperty('font-weight', '700', 'important');
+            }
+          }
+
+          // Keep Register Now bold and hide its decorative icon.
+          var registerActions = document.querySelectorAll('a, button, [role="button"], input[type="submit"], input[type="button"]');
+          for (var ra = 0; ra < registerActions.length; ra++) {
+            var registerAction = registerActions[ra];
+            var registerText = (registerAction.textContent || registerAction.value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            if (registerText !== 'registernow') continue;
+            if (!registerAction.hasAttribute('data-guest-hero-register')) registerAction.setAttribute('data-guest-hero-register', '');
+            registerAction.style.setProperty('font-weight', '700', 'important');
+            var registerChildren = registerAction.querySelectorAll('*');
+            for (var rc = 0; rc < registerChildren.length; rc++) {
+              registerChildren[rc].style.setProperty('font-weight', '700', 'important');
             }
           }
 
@@ -620,9 +748,13 @@ const bannerPageStylesScript = `
         }
       } catch (_) {}
     }
-    function enforceVenueHeadingWeight() {
+    var venueHeadingTargets = [];
+    function enforceVenueHeadingWeight(useCachedTargets) {
       if (!document.querySelectorAll) return;
-      var venueNodes = document.querySelectorAll('body *');
+      var venueNodes = deferStyleUpdates && useCachedTargets === true
+        ? venueHeadingTargets
+        : document.querySelectorAll('body *');
+      var matchedVenueNodes = [];
       for (var vn = 0; vn < venueNodes.length; vn++) {
         var venueNode = venueNodes[vn];
         var venueText = (venueNode.textContent || '').trim();
@@ -630,6 +762,7 @@ const bannerPageStylesScript = `
         venueText = venueText.toLowerCase().replace(/&(?:amp|nbsp|#x20|#32);/g, '').replace(/[^a-z0-9]/g, '');
         // Mobile templates hide the "Conference" span, but textContent still includes it.
         if (!/^(?:conference)?venue(?:and)?accom{1,2}odations?$/.test(venueText)) continue;
+        matchedVenueNodes.push(venueNode);
         var venueTextNodes = [venueNode].concat(Array.prototype.slice.call(venueNode.querySelectorAll('*')));
         for (var vt = 0; vt < venueTextNodes.length; vt++) {
           var venueStyle = venueTextNodes[vt].style;
@@ -639,9 +772,91 @@ const bannerPageStylesScript = `
           }
         }
       }
+      venueHeadingTargets = matchedVenueNodes;
+    }
+    if (deferStyleUpdates) {
+      var updateTimer;
+      var touching = false;
+      var lastScrollTime = 0;
+      var stylesPending = false;
+      var venuePending = false;
+      var venueObserver = new MutationObserver(function () { scheduleStyles(false); });
+      var styleObserver = new MutationObserver(function () { scheduleStyles(true); });
+      function observePage() {
+        styleObserver.observe(document, { childList: true, subtree: true, characterData: true });
+        venueHeadingTargets.forEach(function (heading) {
+          venueObserver.observe(heading, { subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+        });
+      }
+      function flushStyles() {
+        updateTimer = null;
+        if ((touching || Date.now() - lastScrollTime < 200) && typeof setTimeout !== 'undefined') {
+          updateTimer = setTimeout(flushStyles, 200);
+          return;
+        }
+        // Do not observe our own writes or force page layout during a swipe.
+        if (styleObserver && typeof styleObserver.disconnect === 'function') styleObserver.disconnect();
+        if (venueObserver && typeof venueObserver.disconnect === 'function') venueObserver.disconnect();
+        try {
+          if (stylesPending) installStyles();
+          if (venuePending) enforceVenueHeadingWeight(!stylesPending);
+        } finally {
+          stylesPending = false;
+          venuePending = false;
+          observePage();
+        }
+      }
+      function scheduleStyles(fullUpdate) {
+        stylesPending = stylesPending || fullUpdate;
+        venuePending = true;
+        if (typeof setTimeout !== 'undefined') {
+          if (!updateTimer) updateTimer = setTimeout(flushStyles, 120);
+        } else {
+          flushStyles();
+        }
+      }
+      window.__guestHeroScheduleStyles = scheduleStyles;
+      if (document.addEventListener) {
+        document.addEventListener('touchstart', function () { touching = true; }, { passive: true });
+        function endTouch() { touching = false; lastScrollTime = Date.now(); }
+        document.addEventListener('touchend', endTouch, { passive: true });
+        document.addEventListener('touchcancel', endTouch, { passive: true });
+        document.addEventListener('scroll', function () {
+          lastScrollTime = Date.now();
+          try {
+            var bt = document.querySelectorAll && document.querySelectorAll('.ant-back-top, [class*="ant-back-top" i], [class*="back-top" i], [class*="backtop" i], [class*="anticon-vertical-align-top" i], [data-icon="vertical-align-top"]');
+            if (bt) {
+              for (var i = 0; i < bt.length; i++) {
+                var target = (bt[i].closest && bt[i].closest('.ant-back-top, [class*="ant-back-top" i], [class*="back-top" i], [class*="backtop" i]')) || bt[i];
+                if (target && target.style) target.style.setProperty('display', 'none', 'important');
+                try { target.remove(); } catch (_) {}
+              }
+            }
+          } catch (_) {}
+        }, { passive: true, capture: true });
+      }
+      installStyles();
+      enforceVenueHeadingWeight();
+      observePage();
+      return;
     }
     installStyles();
     enforceVenueHeadingWeight();
+    if (document.addEventListener && !window.__guestHeroScrollBackTop) {
+      window.__guestHeroScrollBackTop = true;
+      document.addEventListener('scroll', function () {
+        try {
+          var bt = document.querySelectorAll && document.querySelectorAll('.ant-back-top, [class*="ant-back-top" i], [class*="back-top" i], [class*="backtop" i], [class*="anticon-vertical-align-top" i], [data-icon="vertical-align-top"]');
+          if (bt) {
+            for (var i = 0; i < bt.length; i++) {
+              var target = (bt[i].closest && bt[i].closest('.ant-back-top, [class*="ant-back-top" i], [class*="back-top" i], [class*="backtop" i]')) || bt[i];
+              if (target && target.style) target.style.setProperty('display', 'none', 'important');
+              try { target.remove(); } catch (_) {}
+            }
+          }
+        } catch (_) {}
+      }, { passive: true, capture: true });
+    }
     if (!window.__guestVenueHeadingObserver) {
       window.__guestVenueHeadingObserver = new MutationObserver(enforceVenueHeadingWeight);
       window.__guestVenueHeadingObserver.observe(document, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['style', 'class'] });
@@ -666,12 +881,31 @@ const bannerPageStylesScript = `
  * Description: Guest hero carousel section.
  * Purpose: Preserves the current hero-banner UI and navigation behavior in an isolated component.
  */
+const GuestHeroCardBackground = ({ children, style, ...gradientProps }) => {
+  if (Platform.OS !== 'ios') {
+    return <LinearGradient {...gradientProps} style={style}>{children}</LinearGradient>;
+  }
+
+  // Keep content layout in a native View; the iOS gradient only paints the background.
+  return (
+    <View style={style}>
+      <LinearGradient {...gradientProps} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      {children}
+    </View>
+  );
+};
+
 const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, width, deepLinkUrl, deepLinkTitle }) => {
   const dispatch = useDispatch();
   const webcastDetails = useSelector(state => state.WebcastReducer?.webcastDeatilsResponse);
   const webcastDetailsUrl = useSelector(state => state.WebcastReducer?.webcastDeatilsResponseUrl);
   const [activeBannerIndex, setActiveBannerIndex] = useState(0);
   const [bannerPage, setBannerPage] = useState(null);
+  const [readyPageSession, setReadyPageSession] = useState(null);
+  const [webViewRevision, setWebViewRevision] = useState(0);
+  const pageReadyTimeout = useRef(null);
+  const pageLoadToken = useRef(0);
+  const pageLoadFailed = useRef(false);
   const [openingCheckout, setOpeningCheckout] = useState(false);
   const checkoutTransition = useRef(false);
   const [isScreenFocused, setIsScreenFocused] = useState(true);
@@ -681,10 +915,37 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
   const webViewSession = useRef(0);
   const webCanGoBack = useRef(false);
   const handledDeepLinkRef = useRef(null);
+  const { height: windowHeight } = useWindowDimensions();
+
+  useLayoutEffect(() => {
+    if (!bannerPage || !navigation?.setOptions) return;
+    // The native modal takes a frame to present after Checkout pops. Keep the
+    // underlying route covered throughout checkout, including that return frame.
+    navigation.setOptions({
+      headerShown: true,
+      headerTransparent: true,
+      header: () => (
+        <View style={{ height: windowHeight, backgroundColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center' }} accessibilityLabel="Loading conference" accessibilityState={{ busy: true }}>
+          <ActivityIndicator size="large" color="#2C4DB9" />
+        </View>
+      ),
+    });
+    return () => navigation.setOptions({ headerShown: false, headerTransparent: false, header: undefined });
+  }, [Boolean(bannerPage), navigation, windowHeight]);
 
   useEffect(() => {
     if (!navigation?.addListener) return;
     const unsubscribeFocus = navigation.addListener('focus', () => {
+      if (checkoutTransition.current) {
+        // The intercepted website request never completes: recreate it on return
+        // so its submit state and the native checkout guard are both reset.
+        checkout.cancel();
+        pageLoadToken.current += 1;
+        pageLoadFailed.current = false;
+        webCanGoBack.current = false;
+        setReadyPageSession(null);
+        setWebViewRevision(revision => revision + 1);
+      }
       checkoutTransition.current = false;
       setIsScreenFocused(true);
       setOpeningCheckout(false);
@@ -703,18 +964,32 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
   useEffect(() => {
     if (!openingCheckout) return;
     let task;
+    let active = true;
     const frame = requestAnimationFrame(() => {
       task = InteractionManager.runAfterInteractions(() => {
-        setIsScreenFocused(false);
+        if (active && checkoutTransition.current) setIsScreenFocused(false);
       });
     });
     return () => {
+      active = false;
       cancelAnimationFrame(frame);
       task?.cancel();
     };
   }, [openingCheckout]);
 
+  useEffect(() => {
+    clearTimeout(pageReadyTimeout.current);
+    if (bannerPage && isScreenFocused && readyPageSession !== bannerPage.sessionId) {
+      // WebView animation frames/timers may pause while the native modal is hidden.
+      // Keep a native fallback so a missing ready message cannot trap the user.
+      pageReadyTimeout.current = setTimeout(() => setReadyPageSession(bannerPage.sessionId), 12000);
+    }
+    return () => clearTimeout(pageReadyTimeout.current);
+  }, [bannerPage?.sessionId, isScreenFocused, readyPageSession, webViewRevision]);
+
   const closeBannerPage = () => {
+    clearTimeout(pageReadyTimeout.current);
+    pageLoadToken.current += 1;
     webViewRef.current?.stopLoading();
     checkout.cancel();
     checkoutTransition.current = false;
@@ -724,7 +999,19 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
     navigation?.setParams?.({ deepLinkUrl: null, url: null });
   };
   const handleWebBack = () => {
+    if (checkoutTransition.current) {
+      navigation.goBack();
+      return;
+    }
     checkout.cancel();
+    if (checkout.loading) {
+      pageLoadToken.current += 1;
+      pageLoadFailed.current = false;
+      setReadyPageSession(null);
+      setWebViewRevision(revision => revision + 1);
+      webCanGoBack.current = false;
+      return;
+    }
     if (webCanGoBack.current && webViewRef.current) {
       webViewRef.current.goBack();
     } else {
@@ -797,7 +1084,10 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
   }, [matchedTitle, bannerPage?.title]);
 
   useEffect(() => {
-    if (!deepLinkUrl || !deepLinkSlug) return;
+    if (!deepLinkUrl || !deepLinkSlug) {
+      handledDeepLinkRef.current = null;
+      return;
+    }
     if (handledDeepLinkRef.current === deepLinkUrl) return;
     handledDeepLinkRef.current = deepLinkUrl;
 
@@ -830,11 +1120,11 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
 
   return (
     <>
-      {bannerPage && <Modal key={bannerPage.sessionId} visible={Boolean(bannerPage && isScreenFocused)} animationType={checkout.loading || openingCheckout ? "none" : "slide"} onRequestClose={openingCheckout ? () => { } : handleWebBack}>
+      {bannerPage && <Modal key={bannerPage.sessionId} visible={Boolean(bannerPage && isScreenFocused)} animationType="none" onRequestClose={handleWebBack}>
         <SafeAreaProvider>
           <SafeAreaView style={localStyles.webScreen}>
             <View style={localStyles.webHeader}>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" disabled={checkout.loading} onPress={handleWebBack} style={localStyles.webAction}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" onPress={handleWebBack} style={localStyles.webAction}>
                 <Icon name="keyboard-arrow-left" size={32} color="#111827" />
               </TouchableOpacity>
               <Text numberOfLines={1} ellipsizeMode="tail" style={localStyles.webTitle}>
@@ -858,10 +1148,12 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
             </View>
             <View style={localStyles.webScreen}>
               {bannerPage && <WebView
+                key={`${bannerPage.sessionId}-${webViewRevision}`}
                 ref={webViewRef}
                 style={localStyles.webScreen}
                 source={{ uri: bannerPage.url }}
                 scalesPageToFit={false}
+                {...(Platform.OS === 'ios' ? { decelerationRate: 'normal' } : {})}
                 pinchGestureEnabled={false}
                 setBuiltInZoomControls={false}
                 setDisplayZoomControls={false}
@@ -874,24 +1166,100 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
                 mixedContentMode="always"
                 injectedJavaScriptBeforeContentLoaded={conferenceSelectionScript + bannerPageStylesScript + conferenceCheckoutScript}
                 injectedJavaScript={conferenceSelectionScript + bannerPageStylesScript + conferenceCheckoutScript}
-                onMessage={checkout.onMessage}
+                onMessage={event => {
+                  try {
+                    const message = JSON.parse(event.nativeEvent.data);
+                    if (message.type === 'guest-hero-page-ready') {
+                      if (message.token === pageLoadToken.current && message.session === bannerPage.sessionId) {
+                        setReadyPageSession(bannerPage.sessionId);
+                      }
+                      return;
+                    }
+                  } catch (_) {}
+                  return checkout.onMessage(event);
+                }}
                 originWhitelist={['*']}
-                onShouldStartLoadWithRequest={checkout.shouldStartLoad}
-                setSupportMultipleWindows={false}
+                onShouldStartLoadWithRequest={req => {
+                  if (/zdassets\.com|zendesk\.com|zopim\.com/i.test(req?.url || '')) {
+                    return false;
+                  }
+                  return checkout.shouldStartLoad(req);
+                }}
+                setSupportMultipleWindows={true}
                 onOpenWindow={({ nativeEvent }) => {
                   if (isWebUrl(nativeEvent.targetUrl) && checkout.shouldStartLoad({ url: nativeEvent.targetUrl })) {
-                    setBannerPage(current => current ? { ...current, url: nativeEvent.targetUrl } : null);
+                    webViewRef.current?.injectJavaScript(`window.location.assign(${JSON.stringify(nativeEvent.targetUrl)}); true;`);
                   }
                 }}
                 onNavigationStateChange={({ canGoBack, url }) => {
                   webCanGoBack.current = canGoBack;
                   if (isWebUrl(url)) currentWebUrl.current = url;
                 }}
-                onLoadEnd={() => webViewRef.current?.injectJavaScript(conferenceSelectionScript + bannerPageStylesScript)}
+                onLoadStart={() => {
+                  pageLoadToken.current += 1;
+                  pageLoadFailed.current = false;
+                  setReadyPageSession(null);
+                }}
+                onLoadEnd={() => {
+                  if (pageLoadFailed.current) return;
+                  webViewRef.current?.injectJavaScript(conferenceSelectionScript + bannerPageStylesScript + `
+                    (function () {
+                      if (window.__guestHeroReadyCleanup) window.__guestHeroReadyCleanup();
+                      var finished = false;
+                      var quietTimer;
+                      var deadline;
+                      var observer;
+                      function cleanup() {
+                        finished = true;
+                        clearTimeout(quietTimer);
+                        clearTimeout(deadline);
+                        if (observer) observer.disconnect();
+                      }
+                      function reveal() {
+                        if (finished) return;
+                        cleanup();
+                        requestAnimationFrame(function () {
+                          requestAnimationFrame(function () {
+                            window.ReactNativeWebView.postMessage(JSON.stringify({
+                              type: 'guest-hero-page-ready',
+                              token: ${pageLoadToken.current},
+                              session: ${JSON.stringify(bannerPage.sessionId)}
+                            }));
+                          });
+                        });
+                      }
+                      function waitForQuiet() {
+                        if (finished) return;
+                        clearTimeout(quietTimer);
+                        quietTimer = setTimeout(reveal, 500);
+                      }
+                      window.__guestHeroReadyCleanup = cleanup;
+                      deadline = setTimeout(reveal, 8000);
+                      Promise.resolve(document.fonts && document.fonts.ready).then(function () {
+                        if (finished) return;
+                        observer = new MutationObserver(waitForQuiet);
+                        observer.observe(document, { childList: true, subtree: true, characterData: true });
+                        waitForQuiet();
+                      });
+                    })(); true;
+                  `);
+                }}
                 startInLoadingState
                 renderLoading={() => <ActivityIndicator style={localStyles.webLoading} size="large" color="#2C4DB9" />}
-                onError={({ nativeEvent }) => console.warn('[GuestHero WebView] Load failed', { url: nativeEvent.url, code: nativeEvent.code, description: nativeEvent.description })}
-                onHttpError={({ nativeEvent }) => console.warn('[GuestHero WebView] HTTP error', { url: nativeEvent.url, status: nativeEvent.statusCode })}
+                onError={({ nativeEvent }) => {
+                  pageLoadFailed.current = true;
+                  pageLoadToken.current += 1;
+                  setReadyPageSession(bannerPage.sessionId);
+                  console.warn('[GuestHero WebView] Load failed', { url: nativeEvent.url, code: nativeEvent.code, description: nativeEvent.description });
+                }}
+                onHttpError={({ nativeEvent }) => {
+                  if (nativeEvent.isForMainFrame !== false && nativeEvent.url === currentWebUrl.current) {
+                    pageLoadFailed.current = true;
+                    pageLoadToken.current += 1;
+                    setReadyPageSession(bannerPage.sessionId);
+                  }
+                  console.warn('[GuestHero WebView] HTTP error', { url: nativeEvent.url, status: nativeEvent.statusCode });
+                }}
                 renderError={() => (
                   <View style={[localStyles.webLoading, { padding: 24 }]}>
                     <Text style={{ fontFamily: Fonts.InterMedium, color: '#111827', textAlign: 'center' }}>Unable to load this conference. Please try again.</Text>
@@ -901,6 +1269,11 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
                   </View>
                 )}
               />}
+              {bannerPage && readyPageSession !== bannerPage.sessionId && (
+                <View style={localStyles.webLoading} accessibilityLabel="Loading conference" accessibilityState={{ busy: true }}>
+                  <ActivityIndicator style={localStyles.webLoading} size="large" color="#2C4DB9" />
+                </View>
+              )}
               {(checkout.loading || openingCheckout) && (
                 <View style={[localStyles.webLoading, { padding: 20 }]} accessibilityLabel="Loading checkout" accessibilityState={{ busy: true }}>
                   <SkeletonPlaceholder backgroundColor="#E2E8F0" highlightColor="#F8FAFC" speed={1000}>
@@ -1040,7 +1413,7 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
                       accessibilityLabel={displayTitle || 'Register for conference'}
                       style={{ borderRadius: 16, overflow: 'hidden' }}
                     >
-                      <LinearGradient
+                      <GuestHeroCardBackground
                         colors={['#2C4DB9', '#7A22B8']}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
@@ -1083,7 +1456,7 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
                             )}
                           </View>
                         </View>
-                      </LinearGradient>
+                      </GuestHeroCardBackground>
                     </TouchableOpacity>
                   </View>
                 );

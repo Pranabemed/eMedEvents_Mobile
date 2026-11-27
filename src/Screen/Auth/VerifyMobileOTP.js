@@ -27,7 +27,7 @@ import { dashMbRequest, mainprofileRequest, stateDashboardRequest, stateReportin
 import { AppContext } from '../GlobalSupport/AppContext';
 import { PrimeCheckRequest, walletCheckRequest } from '../../Redux/Reducers/WebcastReducer';
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { clearNonUsaFlowState, isUsaCountryCode } from '../../Utils/Helpers/nonUsaFlow';
+import { clearNonUsaFlowState, isUsaCountryCode, isNonUsaAccount } from '../../Utils/Helpers/nonUsaFlow';
 import { isPrimeSubscriptionMissing, filterValidLicensures } from '../../Utils/Helpers/primeSubscription';
 import { getCountryAndDialCode } from '../../Utils/Helpers/IPServer';
 
@@ -121,6 +121,15 @@ const VerifyMobileOTP = (props) => {
             isActive = false;
         };
     }, [isFocus]);
+
+    useEffect(() => {
+        status = "";
+        status1 = "";
+        return () => {
+            status = "";
+            status1 = "";
+        };
+    }, []);
     const stableGuestPrimeUser = useMemo(() => {
         const user =
             AuthReducer?.signupResponse?.user ||
@@ -330,6 +339,11 @@ const VerifyMobileOTP = (props) => {
         startNewTimer(300);
     }, [startNewTimer]);
     const [isModalVisible, setModalVisible] = useState(false);
+    useEffect(() => {
+        if (!isFocus) {
+            setModalVisible(false);
+        }
+    }, [isFocus]);
     /**
 * Toggle modal utility.
 * @returns {void}
@@ -351,6 +365,7 @@ const VerifyMobileOTP = (props) => {
                 dispatch(verifymobileRequest(obj))
             })
             .catch(err => {
+                setNoload(false);
                 showErrorAlert("Please connect to internet", err)
             })
     }
@@ -380,6 +395,54 @@ const VerifyMobileOTP = (props) => {
             inputsmobile.current[0].focus();
         }
     };
+    const phoneDetect =
+        props?.route?.params?.Newphone?.phone ||
+        props?.route?.params?.Newphone?.allNo ||
+        (typeof props?.route?.params?.Newphone === 'string' ? props?.route?.params?.Newphone : '') ||
+        AuthReducer?.changephoneResponse?.phone ||
+        AuthReducer?.changephoneResponse?.mobile ||
+        AuthReducer?.changephoneResponse?.phone_number ||
+        allotpcheckddd ||
+        props?.route?.params?.validPh?.validPh ||
+        (typeof props?.route?.params?.validPh === 'string' ? props?.route?.params?.validPh : '') ||
+        props?.route?.params?.validPh?.cellno ||
+        AuthReducer?.loginResponse?.user?.phone ||
+        AuthReducer?.againloginsiginResponse?.user?.phone ||
+        AuthReducer?.signupResponse?.user?.phone ||
+        AuthReducer?.verifymobileResponse?.user?.phone ||
+        AuthReducer?.verifyResponse?.phone ||
+        props?.route?.params?.newPh ||
+        props?.route?.params?.mobileNo?.mobileNo ||
+        props?.route?.params?.Newphone?.phoneCode;
+
+    const resolvedPhoneCode = getCountryDialCode(
+        props?.route?.params, AuthReducer?.signupResponse,
+        AuthReducer?.verifyResponse, AuthReducer?.loginResponse,
+        AuthReducer?.againloginsiginResponse, AuthReducer?.verifymobileResponse,
+        DashboardReducer?.mainprofileResponse, { phone: phoneDetect },
+    );
+
+    const isUsaUser =
+        isUsaIp ||
+        isUsaCountryCode(resolvedPhoneCode) ||
+        isUsaCountryCode(props?.route?.params?.validPh?.phonecode) ||
+        isUsaCountryCode(props?.route?.params?.Newphone?.phoneCode) ||
+        isUsaCountryCode(props?.route?.params?.validPh?.phoneCode) ||
+        isUsaCountryCode(props?.route?.params?.mobileNo?.phoneCode) ||
+        isUsaCountryCode(AuthReducer?.signupResponse?.user?.user_address?.country_code) ||
+        isUsaCountryCode(AuthReducer?.verifymobileResponse?.user?.user_address?.country_code) ||
+        isUsaCountryCode(AuthReducer?.signupResponse?.user?.country_code) ||
+        isUsaCountryCode(AuthReducer?.verifymobileResponse?.user?.country_code) ||
+        ['1', '233'].includes(String(AuthReducer?.signupResponse?.user?.country_id || '')) ||
+        ['1', '233'].includes(String(AuthReducer?.verifymobileResponse?.user?.country_id || '')) ||
+        AuthReducer?.signupResponse?.user?.usa_user === true ||
+        AuthReducer?.signupResponse?.user?.usa_user === 1 ||
+        AuthReducer?.signupResponse?.user?.usa_user === '1' ||
+        AuthReducer?.verifymobileResponse?.user?.usa_user === true ||
+        AuthReducer?.verifymobileResponse?.user?.usa_user === 1 ||
+        AuthReducer?.verifymobileResponse?.user?.usa_user === '1' ||
+        !isNonUsaAccount(AuthReducer?.verifymobileResponse?.user || AuthReducer?.signupResponse?.user || {});
+
     const profFromRoute = props?.route?.params?.validPh?.profall ?? null;
     const profFromDashboard =
         DashboardReducer?.mainprofileResponse?.professional_information?.profession_type &&
@@ -396,18 +459,16 @@ const VerifyMobileOTP = (props) => {
         : authProfessionInfo?.profession || null;
     const physicianHandles = ['physician-md', 'physician-do', 'physician-dpm'];
     const stateLicenseHandles = [...physicianHandles, 'nursing-rn', 'nursing-aprn', 'nursing-cna', 'nursing-lpn'];
-    const allProfTake = [profFromRoute, profFromDashboard, profFromAuth].some(profession =>
-        physicianHandles.includes(
-            String(profession || '').toLowerCase().replace(/\s+/g, '')
-        )
-    );
-    const isStateLicenseProfession = [profFromRoute, profFromDashboard, profFromAuth].some(profession =>
-        stateLicenseHandles.includes(
-            String(profession || '').toLowerCase().replace(/\s+/g, '')
-        )
-    );
+    const allProfTake = [profFromRoute, profFromDashboard, profFromAuth].some(profession => {
+        const p = String(profession || '').toLowerCase().replace(/\s+/g, '');
+        return physicianHandles.includes(p) || p.startsWith('physician');
+    });
+    const isStateLicenseProfession = [profFromRoute, profFromDashboard, profFromAuth].some(profession => {
+        const p = String(profession || '').toLowerCase().replace(/\s+/g, '');
+        return stateLicenseHandles.includes(p) || p.startsWith('physician') || p.startsWith('nursing');
+    });
     console.log(DashboardReducer?.mainprofileResponse, "mainprofile---------", allProfTake)
-    if (status == '' || AuthReducer.status != status) {
+    if (isFocus && (status == '' || AuthReducer.status != status)) {
         switch (AuthReducer.status) {
             case 'Auth/verifymobileRequest':
                 status = AuthReducer.status;
@@ -435,22 +496,30 @@ const VerifyMobileOTP = (props) => {
                         AsyncStorage.setItem(GUEST_VERIFICATION_COMPLETED_KEY, 'true'),
                     ]);
 
-                    if (guestFlow && isUsaIp && isStateLicenseProfession && !hasValidLicenseInfo) {
+                    if (guestFlow && (isUsaUser || isUsaIp) && isStateLicenseProfession && !hasValidLicenseInfo) {
                         await Promise.all([
                             AsyncStorage.removeItem(GUEST_REGISTRATION_FLOW_KEY),
                             AsyncStorage.removeItem('IS_GUEST_CONVERTED_USER'),
                             AsyncStorage.removeItem('PLAYERSESSION'),
                         ]);
-                        props.navigation.navigate("CreateStateInfor", {
-                            dataVerify: {
-                                dataVerify: "Nodasta",
-                                allDat: verifiedUser,
-                            }
-                        });
+                        props.navigation.dispatch(
+                            CommonActions.reset({
+                                index: 0,
+                                routes: [{
+                                    name: "CreateStateInfor",
+                                    params: {
+                                        dataVerify: {
+                                            dataVerify: "Nodasta",
+                                            allDat: verifiedUser,
+                                        }
+                                    }
+                                }]
+                            })
+                        );
                         return;
                     }
 
-                    if (guestFlow && (!isUsaIp || !isStateLicenseProfession || hasValidLicenseInfo)) {
+                    if (guestFlow && (!(isUsaUser || isUsaIp) || !isStateLicenseProfession || hasValidLicenseInfo)) {
                         await Promise.all([
                             AsyncStorage.removeItem(GUEST_REGISTRATION_FLOW_KEY),
                             AsyncStorage.removeItem('IS_GUEST_CONVERTED_USER'),
@@ -461,20 +530,23 @@ const VerifyMobileOTP = (props) => {
                         return;
                     }
 
-                    if (isUsaIp && isStateLicenseProfession) {
-                        toggleModal();
-                        dispatch(chooseStatecardRequest({}))
+                    if (allProfTake || isStateLicenseProfession || isUsaUser || isUsaIp) {
+                        setNoload(false);
+                        setModalVisible(true);
+                        dispatch(chooseStatecardRequest({}));
                     } else {
                         setGtprof(false);
                         setNoload(true);
                         setTimeout(async () => {
                             const loginHandleProccess = await AsyncStorage.getItem(constants.TOKEN);
-                            let objToken = { "token": loginHandleProccess || AuthReducer?.loginsiginResponse?.token, "key": {} }
+                            let objToken = { "token": loginHandleProccess || AuthReducer?.loginsiginResponse?.token, "key": {} };
                             dispatch(dashMbRequest(objToken));
                         }, 10);
                     }
                 })().catch(error => {
                     console.log('guest verify redirect error', error);
+                    setNoload(false);
+                    setModalVisible(true);
                 });
                 break;
             case 'Auth/verifymobileFailure':
@@ -517,13 +589,14 @@ const VerifyMobileOTP = (props) => {
         setStateCount(filteredStates);
     }, [filteredStates]);
     console.log(mobiletrue, "mobilelogin-----", otpmobile)
-    if (status1 == '' || DashboardReducer.status != status1) {
+    if (isFocus && (status1 == '' || DashboardReducer.status != status1)) {
         switch (DashboardReducer.status) {
             case 'Dashboard/dashMbRequest':
                 status1 = DashboardReducer.status;
                 break;
             case 'Dashboard/dashMbSuccess':
                 status1 = DashboardReducer.status;
+                setNoload(false);
                 console.log("DashboardReducer999912222", DashboardReducer.dashMbResponse.data?.licensures);
                 const firstLicense =
                     DashboardReducer?.mainprofileResponse?.licensures?.[0] ||
@@ -532,25 +605,24 @@ const VerifyMobileOTP = (props) => {
                 const hasValidLicenseInfo = hasValidLicenseRecord(firstLicense);
                 const uniqueStates = filterValidLicensures(DashboardReducer?.dashMbResponse?.data?.licensures);
                 if (hasValidLicenseInfo) {
-                    setNoload(false);
                     setGtprof(false);
                     setFulldashbaord(uniqueStates || []);
                     props.navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: "TabNav" }] }));
                     break;
                 } else {
-                    setNoload(false);
-                    if (!isStateLicenseProfession) {
-                        toggleModal();
-                    }
+                    setModalVisible(true);
                     setFulldashbaord(uniqueStates || []);
                     break;
                 }
             case 'Dashboard/dashMbFailure':
                 status1 = DashboardReducer.status;
+                setNoload(false);
+                setModalVisible(true);
                 break;
         }
     }
     useEffect(() => {
+        if (!isFocus) return;
         if (DashboardReducer.status === 'Dashboard/dashMbSuccess') {
             const wholeLN = DashboardReducer.dashMbResponse.data?.licensures;
             const finalPush = wholeLN?.length > 0 ? wholeLN.map((l) => l?.license_number) : [];
@@ -663,33 +735,7 @@ const VerifyMobileOTP = (props) => {
         }
     };
     const isEnabledMobile = countdown > 0;
-    const phoneDetect =
-        props?.route?.params?.Newphone?.phone ||
-        props?.route?.params?.Newphone?.allNo ||
-        (typeof props?.route?.params?.Newphone === 'string' ? props?.route?.params?.Newphone : '') ||
-        AuthReducer?.changephoneResponse?.phone ||
-        AuthReducer?.changephoneResponse?.mobile ||
-        AuthReducer?.changephoneResponse?.phone_number ||
-        allotpcheckddd ||
-        props?.route?.params?.validPh?.validPh ||
-        (typeof props?.route?.params?.validPh === 'string' ? props?.route?.params?.validPh : '') ||
-        props?.route?.params?.validPh?.cellno ||
-        AuthReducer?.loginResponse?.user?.phone ||
-        AuthReducer?.againloginsiginResponse?.user?.phone ||
-        AuthReducer?.signupResponse?.user?.phone ||
-        AuthReducer?.verifymobileResponse?.user?.phone ||
-        AuthReducer?.verifyResponse?.phone ||
-        props?.route?.params?.newPh ||
-        props?.route?.params?.mobileNo?.mobileNo ||
-        props?.route?.params?.Newphone?.phoneCode;
-
     console.log(phoneDetect, "phonedetect=========", AuthReducer)
-    const resolvedPhoneCode = getCountryDialCode(
-        props?.route?.params, AuthReducer?.signupResponse,
-        AuthReducer?.verifyResponse, AuthReducer?.loginResponse,
-        AuthReducer?.againloginsiginResponse, AuthReducer?.verifymobileResponse,
-        DashboardReducer?.mainprofileResponse, { phone: phoneDetect },
-    );
     const phoneFinal = formatPhoneWithCountry(phoneDetect, resolvedPhoneCode,
         props?.route?.params, AuthReducer?.signupResponse, AuthReducer?.loginResponse,
         AuthReducer?.againloginsiginResponse, DashboardReducer?.mainprofileResponse);

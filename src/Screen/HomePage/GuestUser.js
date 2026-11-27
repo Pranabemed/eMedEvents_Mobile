@@ -21,6 +21,8 @@ import { getPublicIP, getCountryAndDialCode } from '../../Utils/Helpers/IPServer
 import getUserAgentJSON from '../../Utils/Helpers/UserAgent';
 import { AboutusRequest, HomelistRequest } from '../../Redux/Reducers/GuestReducer';
 import { clearCmeCourseData } from '../../Redux/Reducers/CMEReducer';
+import { tokenSuccess } from '../../Redux/Reducers/AuthReducer';
+import { mainprofileRequest } from '../../Redux/Reducers/DashboardReducer';
 import GuestUserView from './GuestUserView';
 import { StyleSheet, View } from 'react-native';
 import Colorpath from '../../Themes/Colorpath';
@@ -63,9 +65,28 @@ const getStateId = stateObj => stateObj?.id ?? stateObj?.state_id;
 const GuestUser = props => {
   const dispatch = useDispatch();
   const isFocused = useIsFocused();
-  const { isConnected } = useContext(AppContext);
+  const { isConnected, addit, takestate } = useContext(AppContext);
   const GuestReducer = useSelector(state => state.GuestReducer);
   const CreditVaultReducer = useSelector(state => state.CreditVaultReducer);
+  const authToken = useSelector(state => state.AuthReducer?.token);
+  const memberLicensures = useSelector(state => state.DashboardReducer?.mainprofileResponse?.licensures);
+  const [isSignedIn, setIsSignedIn] = useState(authToken ? true : null);
+
+  useEffect(() => {
+    if (!isFocused) return;
+    let active = true;
+    AsyncStorage.getItem(constants.TOKEN).then(token => {
+      if (!active) return;
+      setIsSignedIn(Boolean(token));
+      if (token) {
+        // Checkout requests read Redux auth, not Home's local signed-in flag.
+        if (!authToken) dispatch(tokenSuccess(token));
+        setShowGuestProfessionPopup(false);
+        dispatch(mainprofileRequest({ token, key: {} }));
+      }
+    }).catch(error => console.warn('Unable to read Home authentication:', error));
+    return () => { active = false; };
+  }, [isFocused, authToken, dispatch]);
 
   const [profModalVisible, setProfModalVisible] = useState(false);
   const [stateModalVisible, setStateModalVisible] = useState(false);
@@ -119,9 +140,41 @@ const GuestUser = props => {
       return false;
     }
 
-    props.navigation.navigate(screenName, params);
+    // Home is shared by guests and members; do not mark member navigation as guest.
+    const memberParams = value => {
+      if (Array.isArray(value)) return value.map(memberParams);
+      if (!value || typeof value !== 'object') return value;
+      return Object.fromEntries(Object.entries(value).map(([key, entry]) => [
+        key,
+        (key === 'Realback' || key === 'guestOrigin') && entry === 'guest'
+          ? undefined
+          : ['isGuest', 'fromGuestSpecialitySearch', 'guestCmeFlow'].includes(key)
+            ? false
+            : memberParams(entry),
+      ]));
+    };
+    let nextParams = isSignedIn ? memberParams(params) : params;
+    if (isSignedIn) {
+      const license = addit || memberLicensures?.[0];
+      const creditData = { statid: takestate || license?.state_id, creditID: license };
+      if (screenName === 'Statewebcast') {
+        nextParams = {
+          ...nextParams,
+          webCastURL: {
+            ...nextParams?.webCastURL,
+            creditData: nextParams?.webCastURL?.creditData || creditData,
+          },
+        };
+      } else if (screenName === 'Globalresult') {
+        nextParams = {
+          ...nextParams,
+          trig: { ...nextParams?.trig, creditData: nextParams?.trig?.creditData || creditData },
+        };
+      }
+    }
+    props.navigation.navigate(screenName, nextParams);
     return true;
-  }, [canUseGuestNetworkFlow, guestProtectedRoutes, props.navigation]);
+  }, [canUseGuestNetworkFlow, guestProtectedRoutes, props.navigation, isSignedIn, addit, takestate, memberLicensures]);
 
   /** Description: Resets guest-only UI state. Purpose: Prevents stale selections across navigation sessions. */
   const resetGuestSelections = useCallback(() => {
@@ -168,6 +221,12 @@ const GuestUser = props => {
  */
 const initGuestData = async () => {
       try {
+        const signedInToken = await AsyncStorage.getItem(constants.TOKEN);
+        if (signedInToken) {
+          setIsSignedIn(true);
+          setShowGuestProfessionPopup(false);
+          return;
+        }
         let guestSessionId = await AsyncStorage.getItem('PLAYERSESSION');
         if (!guestSessionId) {
           guestSessionId = String(Math.floor(10000000000 + Math.random() * 90000000000));
@@ -479,6 +538,7 @@ navigate: (screenName, params) => navigateIfOnline(screenName, params),
     isGuestHomeLoading,
     stateList,
     isUsaUser,
+    isSignedIn,
     selectedProfession,
     selectedState,
     stateSearchText,
@@ -538,7 +598,7 @@ onCMEClose: () => setCmeModalVisible(false),
  * @returns {*}
  */
 onSaved: () => setCmeModalVisible(false),
-    cmeRealback: 'guest',
+    cmeRealback: isSignedIn ? undefined : 'guest',
     onFeaturedActivityPress: openFeaturedActivity,
     showGuestProfessionPopup,
     setShowGuestProfessionPopup,
