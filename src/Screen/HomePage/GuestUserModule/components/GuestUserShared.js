@@ -76,10 +76,10 @@ const TagChipComponent = ({ label, active, width, onPress }) => (
  * Description: Small icon-text metadata row.
  * Purpose: Keeps card metadata rendering consistent across card variants.
  */
-const InfoRowComponent = ({ icon, text, width, iconColor = '#666666' }) => (
+const InfoRowComponent = ({ icon, text, width, iconColor = '#666666', textStyle }) => (
   <View style={styles.infoRow}>
     <Icon name={icon} size={scale(width, 14)} color={iconColor} />
-    <Text style={styles.infoText}>{text}</Text>
+    <Text style={[styles.infoText, textStyle]}>{text}</Text>
   </View>
 );
 

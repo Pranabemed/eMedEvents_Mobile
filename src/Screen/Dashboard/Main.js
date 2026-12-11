@@ -261,53 +261,6 @@ const checkUserEmailVerified = (user, verifyResponse = null, verifyData = null) 
 };
 
 /**
- * Checks whether user phone is verified across available user sources.
- * @param {*} user
- * @param {*} verifyResponse
- * @param {*} verifyData
- * @returns {boolean}
- */
-const checkUserPhoneVerified = (user, verifyResponse = null, verifyData = null) => {
-  const primarySource = verifyResponse || {};
-  const secondarySource = user || {};
-  const tertiarySource = verifyData || {};
-
-  return [
-    primarySource?.phone_verified,
-    primarySource?.user?.phone_verified,
-    secondarySource?.phone_verified,
-    secondarySource?.user?.phone_verified,
-    tertiarySource?.phone_verified,
-    tertiarySource?.user?.phone_verified,
-  ].some(val => String(val) === '1' || val === true || val === 1);
-};
-
-/**
- * Extracts phone value from user sources.
- * @param {*} user
- * @param {*} verifyResponse
- * @param {*} verifyData
- * @returns {string}
- */
-const extractUserPhoneValue = (user, verifyResponse = null, verifyData = null) => {
-  const sources = [
-    verifyResponse?.user,
-    verifyResponse,
-    user?.user,
-    user,
-    verifyData?.user,
-    verifyData,
-  ];
-  for (const src of sources) {
-    const val = src?.phone || src?.mobile || src?.phone_number;
-    if (val && String(val).trim() !== '' && String(val).trim() !== 'null' && String(val).trim() !== 'undefined') {
-      return String(val).trim();
-    }
-  }
-  return '';
-};
-
-/**
  * Requires verification utility.
  * @param {*} user - Input value.
  * @param {boolean} isNonUsa - Input value.
@@ -336,16 +289,7 @@ const requiresVerification = (user, isNonUsa = false, verifyResponse = null, ver
     tertiarySource?.user?.email_verified,
   ].some(val => String(val) === '1' || val === true || val === 1);
 
-  const isPhoneVerified = [
-    primarySource?.phone_verified,
-    primarySource?.user?.phone_verified,
-    secondarySource?.phone_verified,
-    secondarySource?.user?.phone_verified,
-    tertiarySource?.phone_verified,
-    tertiarySource?.user?.phone_verified,
-  ].some(val => String(val) === '1' || val === true || val === 1);
-
-  return isNonUsa ? !isEmailVerified : (!isEmailVerified || !isPhoneVerified);
+  return !isEmailVerified;
 };
 /**
  * Main component.
@@ -2250,24 +2194,10 @@ const Main = (props) => {
 
   const currentVerifyUserObj = guestVerifyData || finalverifyvaultmain || finalProfessionmain || AuthReducer?.verifyResponse || DashboardReducer?.mainprofileResponse;
   const isCurrentEmailVerified = checkUserEmailVerified(currentVerifyUserObj, AuthReducer?.verifyResponse, guestVerifyData);
-  const isCurrentPhoneVerified = checkUserPhoneVerified(currentVerifyUserObj, AuthReducer?.verifyResponse, guestVerifyData);
-  const currentPhoneVal = extractUserPhoneValue(currentVerifyUserObj, AuthReducer?.verifyResponse, guestVerifyData);
-  const isResolvedUsaLocation = Boolean(typeof isUsaCountryCode === 'function'
-    ? isUsaCountryCode(resolvedIpCountryCode || nonUsaFlowState?.ipCountryCode)
-    : ['US', 'USA'].includes(String(resolvedIpCountryCode || nonUsaFlowState?.ipCountryCode || '').trim().toUpperCase()));
 
   const guestVerifyMode = useMemo(() => {
-    if (!isCurrentEmailVerified) {
-      return 'verify_email';
-    }
-    if (isResolvedUsaLocation && !isCurrentPhoneVerified) {
-      if (!currentPhoneVal) {
-        return 'add_cell';
-      }
-      return 'verify_cell';
-    }
-    return 'verified';
-  }, [isCurrentEmailVerified, isResolvedUsaLocation, isCurrentPhoneVerified, currentPhoneVal]);
+    return !isCurrentEmailVerified ? 'verify_email' : 'verified';
+  }, [isCurrentEmailVerified]);
 
   /**
 * Proceed guest verification utility.
@@ -2277,19 +2207,7 @@ const Main = (props) => {
 * @returns {Promise<*>}
 */
   const proceedGuestVerification = async verifyPayload => {
-    const countryCode =
-      verifyPayload?.countryCode ||
-      verifyPayload?.callingCode ||
-      (verifyPayload?.usa_user ? '+1' : '');
     const isEmailVerified = checkUserEmailVerified(verifyPayload, AuthReducer?.verifyResponse, guestVerifyData);
-    const isPhoneVerified = checkUserPhoneVerified(verifyPayload, AuthReducer?.verifyResponse, guestVerifyData);
-    const isUsaIpLocation = Boolean(
-      String(resolvedIpCountryCode || '').trim().toUpperCase() === 'US' ||
-      String(resolvedIpCountryCode || '').trim().toUpperCase() === 'USA' ||
-      (typeof isUsaCountryCode === 'function' && isUsaCountryCode(resolvedIpCountryCode || nonUsaFlowState?.ipCountryCode))
-    );
-    const isNonUsaUser = !isUsaIpLocation;
-    const phoneValue = extractUserPhoneValue(verifyPayload, AuthReducer?.verifyResponse, guestVerifyData);
 
     guestVerifyNavigationRef.current = true;
     setTimeout(() => {
@@ -2298,41 +2216,8 @@ const Main = (props) => {
     await closeGuestVerifyModal();
 
     if (!isEmailVerified) {
-      props.navigation.navigate(isNonUsaUser ? 'VerifyOTPEmail' : 'VerifyOTP', {
-        nonUsaUser: isNonUsaUser,
-        newMail: verifyPayload?.email,
-        NewEmail: {
-          email: verifyPayload?.email,
-          phoneNo: phoneValue,
-          phone: phoneValue,
-          countryCode,
-          returnDat: { ...verifyPayload, phone: phoneValue, countryCode },
-          forceResend: true,
-        },
-        user: {
-          emailid: verifyPayload?.email,
-          phoneData: phoneValue,
-        },
-        verifyemail: {
-          verifyemail: verifyPayload,
-          profession: verifyPayload?.profession,
-          isNonUsaUser,
-        },
-      });
-      return;
-    }
-
-    if (isUsaIpLocation && !isPhoneVerified) {
-      if (!phoneValue || String(phoneValue).trim() === '' || String(phoneValue).trim() === 'null') {
-        props.navigation.navigate('AddMobile');
-        return;
-      }
-      props.navigation.navigate('VerifyMobileOTP', {
-        validPh: {
-          validPh: phoneValue,
-          phonecode: countryCode,
-        },
-        forceResend: true,
+      props.navigation.navigate('Login', {
+        email: verifyPayload?.email || '',
       });
       return;
     }
@@ -2731,29 +2616,21 @@ const Main = (props) => {
                   paddingHorizontal: normalize(4),
                 }}
               >
-                {guestVerifyMode === 'add_cell' ? (
-                  'Please add your cell number to access all features of your eMedEvents account.'
-                ) : guestVerifyMode === 'verify_cell' ? (
-                  'Please verify your cell number to access all features of your eMedEvents account.'
-                ) : (
-                  <>
-                    {"We've sent a verification email to your registered email address "}
-                    {guestVerifyEmail ? (
-                      <Text
-                        style={{
-                          color: '#FF773D',
-                          fontFamily: Fonts.InterSemiBold,
-                          fontSize: normalize(13.5),
-                        }}
-                      >
-                        {guestVerifyEmail}
-                      </Text>
-                    ) : null}
-                    {
-                      '. Please verify your account to access all features of your eMedEvents account.'
-                    }
-                  </>
-                )}
+                {"We've sent a verification email to your registered email address "}
+                {guestVerifyEmail ? (
+                  <Text
+                    style={{
+                      color: '#FF773D',
+                      fontFamily: Fonts.InterSemiBold,
+                      fontSize: normalize(13.5),
+                    }}
+                  >
+                    {guestVerifyEmail}
+                  </Text>
+                ) : null}
+                {
+                  '. Please verify your account to access all features of your eMedEvents account.'
+                }
               </Text>
               <TouchableOpacity
                 onPress={handleGuestVerifyAccount}
@@ -2775,13 +2652,7 @@ const Main = (props) => {
                     color: '#FFFFFF',
                   }}
                 >
-                  {guestVerifyLoading
-                    ? 'Please wait...'
-                    : guestVerifyMode === 'add_cell'
-                      ? 'Add cell number'
-                      : guestVerifyMode === 'verify_cell'
-                        ? 'Verify Cell Number'
-                        : 'Verify your account'}
+                  {guestVerifyLoading ? 'Please wait...' : 'Verify your account'}
                 </Text>
               </TouchableOpacity>
             </View>

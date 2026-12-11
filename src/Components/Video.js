@@ -34,7 +34,7 @@ import { extractVttCandidates, findCueForTime, parseThumbnailVtt, resolveUrl } f
  * Status string constant.
  * @returns {string}
  */
-let status = "";
+
 /**
  * Status1 string constant.
  * @returns {string}
@@ -119,7 +119,7 @@ const extractVideoUrl = (htmlString) => {
  */
 const getFirstIncompleteModule = (modules) => {
     if (!modules) return null;
-    const list = Array.isArray(modules) ? modules : typeof modules === 'object' ? Object.values(modules) : [];
+    const list = Array.isArray(modules) ? modules : typeof modules === 'object' ? Object.entries(modules).map(([name, value]) => ({ name, ...value })) : [];
     if (list.length === 0) return null;
     const incomplete = list.find((item) => Number(item?.completedSection) === 0);
     return incomplete || list[0] || null;
@@ -132,7 +132,7 @@ const getFirstIncompleteModule = (modules) => {
  */
 const getCourseVideoModule = (modules) => {
     if (!modules) return null;
-    const list = Array.isArray(modules) ? modules : typeof modules === 'object' ? Object.values(modules) : [];
+    const list = Array.isArray(modules) ? modules : typeof modules === 'object' ? Object.entries(modules).map(([name, value]) => ({ name, ...value })) : [];
     if (list.length === 0) return null;
     const videoMod = list.find((m) => {
         const name = String(m?.name || m?.activity_text || m?.current_activity_text || '').toLowerCase();
@@ -156,7 +156,7 @@ const getCourseVideoModule = (modules) => {
         );
     });
     if (contentMod) return contentMod;
-    return list[0];
+    return null;
 };
 
 /**
@@ -184,7 +184,7 @@ const VideoComponent = (props) => {
     const [duration, setDuration] = useState(0);
     const sliderValueRef = useRef(0);
     const [showLoader, setShowLoader] = useState(true);
-    const [conn, setConn] = useState("")
+    const [conn, setConn] = useState(null)
     const [showThumb, setShowThumb] = useState(true);
     const [fullscreen, setFullscreen] = useState(false);
     const [loading, setLoading] = useState(true);
@@ -235,11 +235,33 @@ const VideoComponent = (props) => {
     const preserveVideoContent = !!props?.route?.params?.preserveVideoContent;
     const [apiInFlight, setApiInFlight] = useState(!preserveVideoContent);
 
-    useEffect(() => {
-        if ((CMEReducer?.status === 'CME/cmeactivitySuccess' || CMEReducer?.status === 'CME/cmeactivityFailure') && hasRequestedActivityRef.current) {
-            setApiInFlight(false);
-        }
-    }, [CMEReducer?.status]);
+    const [nextActionReady, setNextActionReady] = useState(preserveVideoContent);
+    const [flowError, setFlowError] = useState(null);
+    const navigationPendingRef = useRef(false);
+    const activityRequestRef = useRef(null);
+    const nextRequestStartedRef = useRef(false);
+    const nextResponseBaseline = useRef(CMEReducer?.cmenextactionResponse);
+    const activityResponseBaseline = useRef(CMEReducer?.cmeactivityResponse);
+    const routeParams = props?.route?.params || {};
+    // Entry screens use both API naming styles and may pass the course via webcastDetails.
+    const routeCourseSources = [
+        routeParams.activityID, routeParams.FullID, routeParams.postdata,
+        routeParams.RoleData, routeParams.videoData, routeParams.FullID?.wholedata,
+        routeParams.webcastDetails, routeParams.maindata?.webcastDetails,
+        routeParams.startCourse, routeParams.videoContentData,
+    ];
+    const routeConferenceId = routeCourseSources
+        .map(course => course?.conferenceId || course?.conference_id).find(Boolean)
+        || routeParams.conferenceId || routeParams.conference_id || routeParams.conference
+        || routeParams.RoleData?.id || routeParams.webcastDetails?.id
+        || routeParams.maindata?.webcastDetails?.id || routeParams.startCourse?.id;
+    const routeActivityId = routeParams.ActivityId
+        || routeParams.activityID?.activityID || routeParams.activityID?.activity_id
+        || routeParams.activityID?.current_activity_id
+        || routeParams.RoleData?.current_activity_id
+        || routeParams.FullID?.previous_activity_id
+        || routeParams.postdata?.next_activity_id || routeParams.activityID?.next_activity_id;
+    const [loadAttempt, setLoadAttempt] = useState(0);
 
     useEffect(() => {
         const unsubscribe = NetInfo.addEventListener(state => {
@@ -271,96 +293,42 @@ const VideoComponent = (props) => {
                 .catch((err) => { showErrorAlert("Please connect to internet", err) })
         }
     }
-    useEffect(() => {
-        if (preserveVideoContent || !isFocus) return;
-        let ActivityId =
-            (isRevise ? (videoContentModule?.activity_id || videoContentModule?.current_activity_id || videoContentModule?.id) : null)
-            || activeCourseModuleId
-            || props?.route?.params?.activityID?.activityID
-            || props?.route?.params?.activityID?.activity_id
-            || props?.route?.params?.ActivityId
-            || props?.route?.params?.postdata?.next_activity_id
-            || props?.route?.params?.RoleData?.current_activity_id
-            || props?.route?.params?.activityID?.next_activity_id
-            || props?.route?.params?.FullID?.previous_activity_id;
-
-        const activeNextActionFallback = nextAction || props?.route?.params?.postdata || CMEReducer?.cmenextactionResponse;
-        const btnTextFallback = String(activeNextActionFallback?.next_activity_button_text || '').trim().toLowerCase();
-
-        if (btnTextFallback === 'proceed to section 1' && activeNextActionFallback?.next_activity_id) {
-            ActivityId = activeNextActionFallback.next_activity_id;
-        }
-
-        if (isRevise && !ActivityId && !props?.route?.params?.postdata?.next_activity_id) {
-            setApiInFlight(true);
-            setShowLoader(true);
-            return;
-        }
-
-        if (!ActivityId) {
-            setApiInFlight(true);
-            setShowLoader(true);
-            return;
-        }
-
-        hasRequestedActivityRef.current = true;
+    useLayoutEffect(() => {
+        navigationPendingRef.current = false;
+        if (!isFocus || preserveVideoContent) return;
+        let active = true;
+        nextResponseBaseline.current = CMEReducer?.cmenextactionResponse;
+        activityResponseBaseline.current = CMEReducer?.cmeactivityResponse;
+        activityRequestRef.current = null;
+        hasRequestedActivityRef.current = false;
+        nextRequestStartedRef.current = false;
+        setNextAction(null);
+        setNextActionReady(false);
         setApiInFlight(true);
         setShowLoader(true);
+        setFlowError(null);
+        setVideoDic(null);
         setVideoUrl(null);
         setExternalVideoUrl(null);
         setNonVideoContent(null);
-        setLoading(true);
+        if (!routeConferenceId) {
+            setFlowError('Unable to load this course. Please go back and try again.');
+            return;
+        }
+        connectionrequest().then(() => {
+            if (!active) return;
+            nextRequestStartedRef.current = true;
+            dispatch(cmenextactionRequest({
+                conference_id: routeConferenceId,
+                ...(routeActivityId ? { ActivityId: routeActivityId } : {}),
+                ...(isRevise ? { revise_activity: 1 } : {}),
+            }));
+        }).catch(() => {
+            if (active) setFlowError('Unable to load this course. Please check your connection and try again.');
+        });
+        return () => { active = false; };
+    }, [isFocus, routeConferenceId, routeActivityId, preserveVideoContent, isRevise, loadAttempt]);
 
-        let obj = {
-            "ActivityId": ActivityId
-        }
-        connectionrequest()
-            .then(() => {
-                dispatch(cmeactivityRequest(obj));
-            })
-            .catch((err) => {
-                setApiInFlight(false);
-                setShowLoader(false);
-                showErrorAlert("Please connect to internet", err);
-            })
-    }, [isFocus, activeCourseModuleId, preserveVideoContent, isRevise, videoContentModule])
-    useEffect(() => {
-        if (preserveVideoContent || !isFocus) return;
-        const reviseText = isRevise;
-        const targetActId =
-            (isRevise ? (videoContentModule?.activity_id || videoContentModule?.current_activity_id || videoContentModule?.id) : null)
-            || activeCourseModuleId
-            || props?.route?.params?.activityID?.activityID
-            || props?.route?.params?.activityID?.activity_id
-            || props?.route?.params?.ActivityId
-            || props?.route?.params?.RoleData?.current_activity_id
-            || props?.route?.params?.FullID?.previous_activity_id
-            || props?.route?.params?.postdata?.next_activity_id
-            || props?.route?.params?.activityID?.next_activity_id;
-
-        let revisebj = {
-            "conference_id": props?.route?.params?.RoleData?.id
-                || props?.route?.params?.RoleData?.conferenceId
-                || props?.route?.params?.FullID?.conferenceId
-                || props?.route?.params?.activityID?.conferenceId
-                || props?.route?.params?.postdata?.conferenceId,
-            ...(targetActId ? { "ActivityId": targetActId } : {}),
-            "revise_activity": 1
-        }
-        let obj = {
-            "conference_id": props?.route?.params?.RoleData?.id
-                || props?.route?.params?.RoleData?.conferenceId
-                || props?.route?.params?.FullID?.conferenceId
-                || props?.route?.params?.activityID?.conferenceId
-                || props?.route?.params?.postdata?.conferenceId,
-            ...(targetActId ? { "ActivityId": targetActId } : {}),
-        }
-        connectionrequest()
-            .then(() => {
-                dispatch(cmenextactionRequest(reviseText ? revisebj : obj));
-            })
-            .catch((err) => { showErrorAlert("Please connect to internet", err) })
-    }, [isFocus, activeCourseModuleId, preserveVideoContent, isRevise])
     const videoRef = useRef(null);
     const { width, height } = Dimensions.get('window');
     useEffect(() => {
@@ -857,81 +825,39 @@ const VideoComponent = (props) => {
         return `${minutes < 10 ? '0' : ''}${minutes}.${seconds < 10 ? '0' : ''}${seconds}`;
     };
     useEffect(() => {
-        if (CMEReducer?.cmeactivityResponse) {
-            setVideoDic(CMEReducer?.cmeactivityResponse);
-        }
-    }, [CMEReducer?.cmeactivityResponse])
+        if (!isFocus || preserveVideoContent) return;
+        const response = CMEReducer?.cmenextactionResponse;
+        if (!response || response === nextResponseBaseline.current) return;
+        const responseConferenceId = response.conferenceId || response.conference_id;
+        if (responseConferenceId && String(responseConferenceId) !== String(routeConferenceId)) return;
+        nextRequestStartedRef.current = false;
+        setFlowError(null);
+        setNextAction(response);
+        setNextActionReady(true);
+    }, [CMEReducer?.cmenextactionResponse, isFocus, preserveVideoContent, routeConferenceId]);
+
     useEffect(() => {
-        if (CMEReducer?.cmenextactionResponse) {
-            setNextAction(CMEReducer?.cmenextactionResponse);
-            const revisedModules = CMEReducer?.cmenextactionResponse?.courseModule || CMEReducer?.cmenextactionResponse?.courseModules;
-            const incompleteTarget = getFirstIncompleteModule(revisedModules);
-            const videoTarget = getCourseVideoModule(revisedModules);
-            const isAssessment = (mod) => {
-                const n = String(mod?.name || mod?.activity_text || mod?.current_activity_text || '').toLowerCase();
-                return n.includes('assessment') || n.includes('test') || n.includes('survey') || n.includes('quiz');
-            };
-            const targetModule = (isRevise || isAssessment(incompleteTarget))
-                ? (videoTarget || incompleteTarget)
-                : (incompleteTarget || videoTarget);
+        if (!isFocus || preserveVideoContent || !hasRequestedActivityRef.current) return;
+        const response = CMEReducer?.cmeactivityResponse;
+        if (!response || response === activityResponseBaseline.current) return;
+        const responseId = response.ActivityId || response.activityId || response.activity_id;
+        if (responseId && String(responseId) !== String(activityRequestRef.current)) return;
+        hasRequestedActivityRef.current = false;
+        setFlowError(null);
+        setVideoDic(response);
+        setApiInFlight(false);
+        setShowLoader(false);
+        navigationPendingRef.current = false;
+    }, [CMEReducer?.cmeactivityResponse, isFocus, preserveVideoContent]);
 
-            const resolvedActId =
-                (isRevise ? (videoTarget?.activity_id || videoTarget?.current_activity_id || videoTarget?.id) : null)
-                || targetModule?.activity_id
-                || targetModule?.current_activity_id
-                || targetModule?.id
-                || CMEReducer?.cmenextactionResponse?.current_activity_id
-                || CMEReducer?.cmenextactionResponse?.next_activity_id;
-
-            if (resolvedActId && (!videoUrl && !externalVideoUrl && !nonVideoContent)) {
-                hasRequestedActivityRef.current = true;
-                setApiInFlight(true);
-                setShowLoader(true);
-                connectionrequest()
-                    .then(() => {
-                        dispatch(cmeactivityRequest({ "ActivityId": resolvedActId }));
-                    })
-                    .catch((err) => {
-                        setApiInFlight(false);
-                        setShowLoader(false);
-                        showErrorAlert("Please connect to internet", err);
-                    });
-            }
+    useEffect(() => {
+        if (!isFocus || preserveVideoContent) return;
+        if ((nextRequestStartedRef.current && CMEReducer?.status === 'CME/cmenextactionFailure') ||
+            (hasRequestedActivityRef.current && CMEReducer?.status === 'CME/cmeactivityFailure')) {
+            setFlowError('Unable to load this course. Please go back and try again.');
+            navigationPendingRef.current = false;
         }
-    }, [CMEReducer?.cmenextactionResponse, isRevise]);
-    if (status === '' || CMEReducer.status !== status) {
-        switch (CMEReducer.status) {
-            case 'CME/cmeactivityRequest':
-                status = CMEReducer.status;
-                break;
-            case 'CME/cmeactivitySuccess':
-                status = CMEReducer.status;
-                setVideoDic(CMEReducer?.cmeactivityResponse);
-                break; // ← fixed fall-through
-            case 'CME/cmeactivityFailure':
-                status = CMEReducer.status;
-                break;
-            case 'CME/cmenextactionRequest':
-                status = CMEReducer.status;
-                break;
-            case 'CME/cmenextactionSuccess':
-                status = CMEReducer.status;
-                setNextAction(CMEReducer?.cmenextactionResponse);
-                break; // ← fixed fall-through
-            case 'CME/cmenextactionFailure':
-                status = CMEReducer.status;
-                break;
-            case 'CME/nextactionagainRequest':
-                status = CMEReducer.status;
-                break;
-            case 'CME/nextactionagainSuccess':
-                status = CMEReducer.status;
-                break; // ← fixed fall-through
-            case 'CME/nextactionagainFailure':
-                status = CMEReducer.status;
-                break;
-        }
-    }
+    }, [CMEReducer?.status, isFocus, preserveVideoContent]);
     if (status1 == '' || DashboardReducer.status != status1) {
         switch (DashboardReducer.status) {
             case 'Dashboard/stateDashboardRequest':
@@ -1374,8 +1300,8 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
         ? "Completed"
         : `${validPercentage ?? 0}% Pending`;
     const { RoleData, FullID, activityID } = props?.route?.params || {};
-    const conferenceIdAll = RoleData?.id || FullID?.conferenceId || activityID?.conferenceId || props?.route?.params?.postdata?.conferenceId || nextAction?.conferenceId || CMEReducer?.cmenextactionResponse?.conferenceId;
-    const activeNextAction = nextAction || props?.route?.params?.postdata || CMEReducer?.cmenextactionResponse;
+    const conferenceIdAll = routeConferenceId || nextAction?.conferenceId;
+    const activeNextAction = nextAction || (preserveVideoContent ? props?.route?.params?.videoData || props?.route?.params?.postdata || props?.route?.params?.FullID?.wholedata : null);
     const normalizeModules = (mods) => {
         if (!mods) return [];
         if (Array.isArray(mods)) return mods;
@@ -1392,9 +1318,8 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
     const activeCourseModules = activeNextAction?.courseModule || activeNextAction?.courseModules || props?.route?.params?.RoleData?.courseModule || props?.route?.params?.postdata?.courseModule || [];
     const routeCourseModules = props?.route?.params?.activityID?.courseModule || [];
     const rawModulesList = [
-        ...normalizeModules(CMEReducer?.cmenextactionResponse?.courseModule),
-        ...normalizeModules(CMEReducer?.cmenextactionResponse?.courseModules),
-        ...normalizeModules(CMEReducer?.activityfulfilmentResponse?.courseModules),
+        ...normalizeModules(activeNextAction?.courseModule),
+        ...normalizeModules(activeNextAction?.courseModules),
         ...normalizeModules(activeCourseModules),
         ...normalizeModules(routeCourseModules),
         ...normalizeModules(props?.route?.params?.activityID?.courseModule),
@@ -1414,10 +1339,10 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
     };
 
     const activeCourseModule = (isRevise || isAssessmentModule(incompleteModule))
-        ? (videoContentModule || incompleteModule)
+        ? videoContentModule
         : (incompleteModule || videoContentModule);
     const routeCourseModule = (isRevise || isAssessmentModule(incompleteRouteModule))
-        ? (videoContentModule || incompleteRouteModule)
+        ? videoContentModule
         : (incompleteRouteModule || videoContentModule);
     const rawModuleName = String(
         activeCourseModule?.name ||
@@ -1441,12 +1366,52 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
         activeNextAction?.id;
     const activeCourseModuleNameLower = activeCourseModuleName.toLowerCase();
 
-    const evalResponse =
-        CMEReducer?.evaulatecalculateResponse?.evaluationStatus !== undefined
-            ? CMEReducer?.evaulatecalculateResponse
-            : props?.route?.params?.nodata?.evaluationStatus !== undefined
-                ? props?.route?.params?.nodata
-                : null;
+    // A previous course's evaluation must never unlock feedback on this course.
+    const routeEvaluation = props?.route?.params?.nodata;
+    const storedEvaluation = CMEReducer?.evaulatecalculateResponse;
+    const evalResponse = [routeEvaluation, storedEvaluation].find(response =>
+        response?.evaluationStatus !== undefined && response?.conferenceId &&
+        String(response.conferenceId) === String(conferenceIdAll)) || null;
+    useEffect(() => {
+        if (!isFocus || preserveVideoContent || !nextActionReady) return;
+        const contentModule = activeCourseModule || routeCourseModule;
+        const contentId = contentModule?.activity_id || contentModule?.current_activity_id || contentModule?.id;
+        const routeActivityName = routeParams.activityID?.text
+            || routeParams.activityID?.current_activity_text
+            || routeParams.RoleData?.current_activity_text;
+        const isRouteContent = routeParams.ActivityId || routeParams.FullID?.previous_activity_id
+            || routeParams.RoleData?.current_activity_api === 'activitysession'
+            || (routeActivityName && !isAssessmentModule({ name: routeActivityName }));
+        const targetId = contentId || (isRouteContent ? routeActivityId : null)
+            || (!isAssessmentModule({ name: rawModuleName }) ? activeCourseModuleId || routeActivityId : null);
+        if (!targetId) {
+            setFlowError('Course content is not available. Please go back and try again.');
+            return;
+        }
+        if (String(activityRequestRef.current) === String(targetId)) return;
+        activityRequestRef.current = targetId;
+        activityResponseBaseline.current = CMEReducer?.cmeactivityResponse;
+        hasRequestedActivityRef.current = true;
+        setApiInFlight(true);
+        setShowLoader(true);
+        setFlowError(null);
+        let active = true;
+        let dispatched = false;
+        connectionrequest().then(() => {
+            if (active) {
+                dispatched = true;
+                dispatch(cmeactivityRequest({ ActivityId: targetId }));
+            }
+        }).catch(() => {
+            if (active) setFlowError('Unable to load this course. Please check your connection and try again.');
+        });
+        return () => {
+            active = false;
+            if (!dispatched && activityRequestRef.current === targetId) activityRequestRef.current = null;
+        };
+    }, [isFocus, preserveVideoContent, nextActionReady, activeCourseModuleId, routeActivityId]);
+    const isFlowReady = isFocus && nextActionReady && !apiInFlight && !flowError;
+
     const evalStatus = evalResponse ? evalResponse?.evaluationStatus : null;
 
     const actualPostAssessmentModule = modulesList.find(m => {
@@ -1467,6 +1432,16 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
     const isPostTestSectionCompleted = Number(actualPostAssessmentModule?.completedSection ?? 0) === 1;
     const isEvaluationStatusPassed = evalStatus !== null && Number(evalStatus) === 1;
     const isEvaluationStatusFailed = (evalStatus !== null && Number(evalStatus) !== 1) || Boolean(props?.route?.params?.retakeCourse);
+    const nextActionIsPostTest = /post[\s-]*(assessment|test|exam)/i.test(
+        `${activeNextAction?.next_activity_text || ''} ${activeNextAction?.next_activity_button_text || ''}`
+    );
+    const targetPostTestId =
+        actualPostAssessmentModule?.activity_id ||
+        actualPostAssessmentModule?.current_activity_id ||
+        actualPostAssessmentModule?.id ||
+        (isEvaluationStatusFailed ? evalResponse?.activityId : null) ||
+        (nextActionIsPostTest ? activeNextAction?.next_activity_id : null);
+    const hasPostTest = Boolean(targetPostTestId);
 
     const isPostTestCleared = isEvaluationStatusPassed;
     const isCourseRevisionCompleted = !props?.route?.params?.retakeCourse && !activeNextAction?.next_activity_button_text;
@@ -1476,13 +1451,11 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
         rawNextActivityButtonText = `Proceed to ${activeCourseModule.name}`;
     }
 
-    if (!isEvaluationStatusPassed) {
-        // User has NOT passed PostTest (either failed, pending, or normal flow).
-        // On VideoComponent, the next step is ALWAYS the Post Test.
-        // It must NEVER show "Course", "Proceed to Course", "Proceed to Feedback / Evaluation", or "Survey & Feedback".
+    if (!isEvaluationStatusPassed && hasPostTest) {
+        // User has NOT passed PostTest when a PostTest activity exists.
+        // Route through Post Test rather than skipping directly to Feedback / Evaluation / Certificate.
         rawNextActivityButtonText = "Post Test";
     } else {
-        // User HAS passed PostTest (evaluationStatus == 1)
         if (activeNextAction?.next_activity_text === "Certificate" || rawNextActivityButtonText.toLowerCase().includes('certificate')) {
             rawNextActivityButtonText = "View Certificate";
         } else if (
@@ -1508,7 +1481,7 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
         rawNextActivityButtonText.toLowerCase() === 'proceed to course' ||
         rawNextActivityButtonText.toLowerCase().includes('course')
     ) {
-        rawNextActivityButtonText = isEvaluationStatusPassed ? "Next" : "Post Test";
+        rawNextActivityButtonText = (!isEvaluationStatusPassed && hasPostTest) ? "Post Test" : "Next";
     }
 
     const displayButtonText = rawNextActivityButtonText;
@@ -1518,7 +1491,7 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
         !videoUrl &&
         !externalVideoUrl &&
         !nonVideoContent &&
-        !CMEReducer?.cmeactivityResponse?.activityData?.[0]?.flipbook &&
+        !videoDic?.activityData?.[0]?.flipbook &&
         (preserveVideoContent ||
             isRevise ||
             apiInFlight ||
@@ -1613,18 +1586,10 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
         );
         return () => backHandler.remove();
     }, [isFocus, fullscreen, statepush]);
-    useEffect(() => {
-        // Simulate 2-second loading time
-        const timeout = setTimeout(() => {
-            setShowLoader(false);
-        }, 2000);
-
-        return () => clearTimeout(timeout);
-    }, []);
     useLayoutEffect(() => {
         props.navigation.setOptions({ gestureEnabled: false });
     }, [fullscreen]);
-    const finalText = CMEReducer?.cmeactivityResponse?.activityData?.[0]?.flipbook && !fullscreen;
+    const finalText = videoDic?.activityData?.[0]?.flipbook && !fullscreen;
     /**
 * Determines whether valid cme is true.
 * @param {*} value - Input value.
@@ -1708,7 +1673,18 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
                     </View>
                 </View>}
 
-                {conn == false ? <IntOff /> : <ScrollView scrollEnabled={!fullscreen} contentContainerStyle={{ paddingBottom: fullscreen ? normalize(320) : normalize(120) }}>
+                {conn === false ? <IntOff /> : flowError ? (
+                    <View style={{ padding: normalize(20) }}>
+                        <Text accessibilityRole="alert" style={{ color: Colorpath.black }}>{flowError}</Text>
+                        <Pressable accessibilityRole="button" accessibilityLabel="Retry loading course"
+                            onPress={() => setLoadAttempt(attempt => attempt + 1)}
+                            style={{ paddingVertical: normalize(16) }}>
+                            <Text style={{ color: Colorpath.ButtonColr }}>Retry</Text>
+                        </Pressable>
+                    </View>
+                ) : !isFlowReady ? (
+                    <ActivityIndicator accessibilityLabel="Loading course" style={{ flex: 1 }} size="large" color={Colorpath.ButtonColr} />
+                ) : <ScrollView scrollEnabled={!fullscreen} contentContainerStyle={{ paddingBottom: fullscreen ? normalize(320) : normalize(120) }}>
                     {apiInFlight ? <ActivityIndicator style={{ paddingVertical: normalize(12) }} size={"small"} color={"green"} /> : (hasVideoSource || (externalVideoUrl && getEmbedUrl(externalVideoUrl))) ? <View style={fullscreen ? styles.fullscreenContainer : styles.container}>
                         {hasVideoSource ? (
                             <View style={fullscreen ? styles.fullscreenVideoContainer : styles.videoContainer}>
@@ -1939,13 +1915,18 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
                                 color={"green"}
                             />
                         ) : null}
-                    </View> : CMEReducer?.cmeactivityResponse?.activityData?.[0]?.flipbook && !fullscreen ? (<View>
-                        <FlipbookComponent path={CMEReducer?.cmeactivityResponse?.onlineDisplayPath} link={CMEReducer?.cmeactivityResponse?.activityData?.[0]?.flipbook} />
+                    </View> : videoDic?.activityData?.[0]?.flipbook && !fullscreen ? (<View>
+                        <FlipbookComponent path={videoDic?.onlineDisplayPath} link={videoDic?.activityData?.[0]?.flipbook} />
                     </View>
                     ) : showLoader ? <ActivityIndicator style={{ paddingVertical: normalize(12) }} size={"small"} color={"green"} /> : shouldHideEmptyContent ? null : <View style={{ height: normalize(50), width: normalize(290), paddingVertical: normalize(10) }}><Text style={{ justifyContent: "center", alignSelf: "center", fontFamily: Fonts.InterSemiBold, fontSize: 16, color: "#000000" }}>{"No content available"}</Text></View>
                     }
 
-                    {!fullscreen && <><View>
+                    {!fullscreen && (() => {
+                        const leftButtonText = props?.route?.params?.retakeCourse || activeNextAction?.next_activity_button_text ? "Continue Later" : "Course Revision Completed... ";
+                        const rightButtonText = isCourseRevisionCompleted || !displayButtonText ? "Go back to Dashboard" : displayButtonText;
+                        const hasLongRowLabel = leftButtonText.length > 18 || rightButtonText.length > 18;
+                        const rowButtonHeight = hasLongRowLabel ? normalize(54) : normalize(45);
+                        return (<><View>
                         <View style={{ flexDirection: "row", justifyContent: "space-evenly", paddingVertical: finalText ? normalize(25) : normalize(10) }}>
                             <Buttons
                                 onPress={() => {
@@ -1984,13 +1965,13 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
                                         }
                                     }
                                 }}
-                                height={normalize(45)}
+                                height={rowButtonHeight}
                                 width={normalize(150)}
                                 backgroundColor={Colorpath.white}
                                 borderRadius={normalize(5)}
-                                text={props?.route?.params?.retakeCourse || activeNextAction?.next_activity_button_text ? "Continue Later" : "Course Revision Completed... "}
+                                text={leftButtonText}
                                 color={props?.route?.params?.retakeCourse || activeNextAction?.next_activity_button_text ? Colorpath.ButtonColr : Colorpath.black}
-                                fontSize={16}
+                                fontSize={leftButtonText.length > 18 ? 13 : 16}
                                 fontFamily={Fonts.InterSemiBold}
                                 marginTop={normalize(-15)}
                                 borderWidth={0.5}
@@ -1998,6 +1979,8 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
                                 disabled={!props?.route?.params?.retakeCourse && !activeNextAction?.next_activity_button_text} />
                             <Buttons
                                 onPress={() => {
+                                    if (!isFlowReady || navigationPendingRef.current) return;
+                                    navigationPendingRef.current = true;
                                     takeCourseVideo();
                                     setPaused(true);
 
@@ -2008,25 +1991,9 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
                                         return;
                                     }
 
-                                    // If user has NOT passed PostTest (failed, pending, or normal flow), exact logic as PostTestFail:
-                                    // They MUST go to PreTest for Post Assessment / Post Test, NEVER Feedback / Evaluation / Certificate
-                                    if (!isEvaluationStatusPassed) {
-                                        const targetPostTestId =
-                                            actualPostAssessmentModule?.activity_id ||
-                                            actualPostAssessmentModule?.current_activity_id ||
-                                            actualPostAssessmentModule?.id ||
-                                            CMEReducer?.activityfulfilmentResponse?.courseModules?.["Post-Assessment"]?.activity_id ||
-                                            CMEReducer?.activityfulfilmentResponse?.courseModules?.["Post Assessment"]?.activity_id ||
-                                            CMEReducer?.activityfulfilmentResponse?.courseModules?.["Post-Test"]?.activity_id ||
-                                            CMEReducer?.activityfulfilmentResponse?.courseModules?.["Post Test"]?.activity_id ||
-                                            (isEvaluationStatusFailed ? evalResponse?.activityId : null) ||
-                                            (/post[\s-]*(assessment|test|exam)/i.test(activeNextAction?.next_activity_text || '')
-                                                ? activeNextAction?.next_activity_id : null);
-                                        if (!targetPostTestId) {
-                                            showErrorAlert('Post-test assessment is not available yet. Please try again.');
-                                            return;
-                                        }
-
+                                    // If user has NOT passed PostTest AND a PostTest activity exists, open Post Assessment first.
+                                    // When the course has no PostTest data/activity, proceed directly to the next step below.
+                                    if (!isEvaluationStatusPassed && targetPostTestId) {
                                         props.navigation.navigate("PreTest", {
                                             ...(props?.route?.params || {}),
                                             nodata: evalResponse ? { ...evalResponse, activityId: targetPostTestId, conferenceId: conferenceIdAll } : { activityId: targetPostTestId, conferenceId: conferenceIdAll },
@@ -2110,21 +2077,31 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
                                         let objact = {
                                             "ActivityId": activeNextAction?.next_activity_id
                                         };
+                                        activityResponseBaseline.current = CMEReducer?.cmeactivityResponse;
+                                        activityRequestRef.current = objact.ActivityId;
+                                        hasRequestedActivityRef.current = true;
+                                        setApiInFlight(true);
+                                        setShowLoader(true);
                                         connectionrequest()
                                             .then(() => {
                                                 dispatch(cmenextactionRequest(reviseTextagain ? reviseobj : obj));
                                                 dispatch(cmeactivityRequest(objact));
                                             })
-                                            .catch((err) => { showErrorAlert("Please connect to internet", err) });
+                                            .catch((err) => {
+                                                navigationPendingRef.current = false;
+                                                setFlowError('Unable to load this course. Please check your connection and try again.');
+                                                showErrorAlert("Please connect to internet", err);
+                                            });
                                     }
                                 }}
-                                height={normalize(45)}
+                                height={rowButtonHeight}
                                 width={normalize(150)}
                                 backgroundColor={!isCourseRevisionCompleted && displayButtonText ? Colorpath.white : Colorpath.ButtonColr}
                                 borderRadius={normalize(5)}
-                                text={isCourseRevisionCompleted || !displayButtonText ? "Go back to Dashboard" : displayButtonText}
+                                disabled={!isFlowReady}
+                                text={rightButtonText}
                                 color={!isCourseRevisionCompleted && displayButtonText ? Colorpath.ButtonColr : Colorpath.white}
-                                fontSize={16}
+                                fontSize={rightButtonText.length > 20 ? 12.5 : rightButtonText.length > 16 ? 14 : 16}
                                 fontFamily={Fonts.InterSemiBold}
                                 marginTop={normalize(-15)} />
                         </View>
@@ -2144,7 +2121,8 @@ const hasData = (data) => data && ((data.activityData && data.activityData.lengt
                                     </Text>
                                 </Pressable>
                             </View>}
-                        </View></>
+                        </View></>);
+                    })()}
                     }
                 </ScrollView>}
             </SafeAreaView>

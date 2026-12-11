@@ -52,6 +52,26 @@ const getFreeEventTypeIcon = eventType => {
  * @param {*} props.item - Nested property value.
  * @returns {JSX.Element}
  */
+const CardPriceActionRow = ({ price, showRegister, onPress, compactMargin = false }) => {
+  if (!price && !showRegister) return null;
+  return (
+    <View style={[styles.cardActionRow, compactMargin && { marginTop: 0 }]}>
+      {price ? (
+        <View style={styles.cardPriceBox}>
+          <Text numberOfLines={1} ellipsizeMode="tail" style={styles.cardPriceText}>
+            {price}
+          </Text>
+        </View>
+      ) : null}
+      {showRegister ? (
+        <TouchableOpacity onPress={onPress} style={styles.cardRegisterButton}>
+          <Text numberOfLines={1} style={styles.cardRegisterButtonText}>Register</Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+};
+
 const FreeConferenceCardComponent = ({ item }) => {
     /**
  * Handles press.
@@ -70,30 +90,27 @@ const handlePress = () => item?.onPress?.(item?.detailpageUrl);
                 {eventTypeIcon ? (
                   <Image source={eventTypeIcon} style={styles.freeTypeIcon} resizeMode="contain" />
                 ) : (
-                  <Icon name="keyboard-voice" size={13} color="#FFFFFF" />
+                  <Icon name="keyboard-voice" size={13} color="#333333" />
                 )}
                 <Text numberOfLines={1} style={styles.freeTypeText}>{item.eventType}</Text>
               </View>
             ) : null}
             {item?.date ? <Text numberOfLines={1} style={styles.freeDateText}>{item.date}</Text> : null}
           </View>
-          {item?.organization ? <Text numberOfLines={1} style={styles.freeOrgText}>{item.organization}</Text> : null}
           <Text numberOfLines={2} style={styles.freeTitleText}>{item.title}</Text>
+          {item?.organization ? <Text numberOfLines={1} style={styles.freeOrgText}>{item.organization}</Text> : null}
         </View>
         <View>
-          <View style={styles.freeBottomRow}>
-            {item?.cmeLabel ? (
-              <View style={styles.freeCreditPill}>
-                <Text numberOfLines={1} style={styles.freeCreditText}>{item.cmeLabel}</Text>
-              </View>
-            ) : null}
-            {item?.price ? <Text numberOfLines={1} style={styles.freePriceText}>{item.price}</Text> : null}
-          </View>
-          {item?.buttonText ? (
-            <TouchableOpacity onPress={handlePress} style={styles.freeButton}>
-              <Text numberOfLines={1} style={styles.freeButtonText}>{item.buttonText}</Text>
-            </TouchableOpacity>
+          {item?.cmeLabel ? (
+            <View style={styles.freeCreditPill}>
+              <Text numberOfLines={1} style={styles.freeCreditText}>{item.cmeLabel}</Text>
+            </View>
           ) : null}
+          <CardPriceActionRow
+            price={item?.price}
+            showRegister={Boolean(item?.buttonText)}
+            onPress={handlePress}
+          />
         </View>
       </Pressable>
     </View>
@@ -193,24 +210,17 @@ const handlePress = () => {
         </View>
 
         <View>
-          <View style={styles.featureBottomRow}>
-            {item?.cmeLabel ? (
-              <View style={styles.featureCmePill}>
-                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.featureCmeText}>{item.cmeLabel}</Text>
-              </View>
-            ) : null}
-            {item?.price ? (
-              <View style={styles.featurePricePill}>
-                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.featurePriceText}>{item.price}</Text>
-              </View>
-            ) : null}
-          </View>
-
-          {item?.button ? (
-            <TouchableOpacity onPress={handlePress} style={styles.featureButton}>
-              <Text numberOfLines={1} style={styles.featureButtonText}>{item.button}</Text>
-            </TouchableOpacity>
+          {item?.cmeLabel ? (
+            <View style={styles.featureCmePill}>
+              <Text numberOfLines={1} ellipsizeMode="tail" style={styles.featureCmeText}>{item.cmeLabel}</Text>
+            </View>
           ) : null}
+
+          <CardPriceActionRow
+            price={item?.price}
+            showRegister={Boolean(item?.button)}
+            onPress={handlePress}
+          />
         </View>
       </Pressable>
     </View>
@@ -281,8 +291,8 @@ const handlePress = () => item?.onPress?.(item?.detailpageUrl);
     <View style={styles.popularCardWrap}>
       <Pressable onPress={handlePress} style={styles.popularCard}>
         <View style={{ flex: 1 }}>
-          {item?.kicker ? <Text numberOfLines={1} style={styles.popularByText}>{item.kicker}</Text> : null}
           <Text numberOfLines={2} style={styles.popularTitle}>{item.title}</Text>
+          {item?.kicker ? <Text numberOfLines={1} style={styles.popularByText}>{item.kicker}</Text> : null}
           <View style={styles.popularMetaGroup}>
             {item?.date ? <InfoRow icon="calendar-today" text={item.date} width={width} /> : null}
             {item?.location ? <InfoRow icon="place" text={item.location} width={width} /> : null}
@@ -300,14 +310,12 @@ const handlePress = () => item?.onPress?.(item?.detailpageUrl);
         </View>
         <View>
           <View style={styles.popularDivider} />
-          <View style={styles.popularFooterRow}>
-            {item?.price ? <Text style={styles.popularPrice}>{item.price}</Text> : null}
-            {item?.buttonText ? (
-              <TouchableOpacity onPress={handlePress} style={styles.popularButton}>
-                <Text style={styles.popularButtonText}>{item.buttonText}</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
+          <CardPriceActionRow
+            price={item?.price}
+            showRegister={Boolean(item?.buttonText)}
+            onPress={handlePress}
+            compactMargin
+          />
         </View>
       </Pressable>
     </View>
@@ -334,7 +342,7 @@ const handlePress = () => item?.onPress?.(item?.detailpageUrl);
         <View style={styles.liveCardTop}>
           {item?.location ? (
             <View style={styles.liveLocationPill}>
-              <Icon name="location-on" size={13} color="#FFFFFF" />
+              <Icon name="location-on" size={13} color="#333333" />
               <Text numberOfLines={1} style={styles.liveLocationText}>{item.location}</Text>
             </View>
           ) : null}
@@ -364,19 +372,16 @@ const handlePress = () => item?.onPress?.(item?.detailpageUrl);
               <Text numberOfLines={1} style={styles.liveDateText}>{item.date}</Text>
             </View>
           ) : null}
-          <View style={styles.liveFooterRow}>
-            {item?.cmeLabel ? (
-              <View style={styles.liveCreditPill}>
-                <Text numberOfLines={1} style={styles.liveCreditText}>{item.cmeLabel}</Text>
-              </View>
-            ) : null}
-            {item?.price ? <Text numberOfLines={1} style={styles.livePriceText}>{item.price}</Text> : null}
-          </View>
-          {item?.buttonText ? (
-            <TouchableOpacity onPress={handlePress} style={styles.liveButton}>
-              <Text numberOfLines={1} style={styles.liveButtonText}>{item.buttonText}</Text>
-            </TouchableOpacity>
+          {item?.cmeLabel ? (
+            <View style={styles.liveCreditPill}>
+              <Text numberOfLines={1} style={styles.liveCreditText}>{item.cmeLabel}</Text>
+            </View>
           ) : null}
+          <CardPriceActionRow
+            price={item?.price}
+            showRegister={Boolean(item?.buttonText)}
+            onPress={handlePress}
+          />
         </View>
       </Pressable>
     </View>

@@ -110,7 +110,7 @@ test('Non-USA user once email is verified completes verification and does not sh
   expect(await AsyncStorage.getItem('GUEST_VERIFICATION_COMPLETED')).toBe('true');
 });
 
-test('USA user with verified email but no mobile number requires cell number', async () => {
+test('USA user with verified email and unverified cell number completes verification without cell alert', async () => {
   await AsyncStorage.multiSet([
     ['GUEST_REGISTRATION_FLOW', '{}'],
     ['IS_GUEST_CONVERTED_USER', 'true'],
@@ -135,6 +135,7 @@ test('USA user with verified email but no mobile number requires cell number', a
   };
 
   await handler(main, 'loadGuestVerifyModal', context)();
-  expect(context.openGuestVerificationAlert).toHaveBeenCalledWith(usaUserEmailOnly, true);
-  expect(await AsyncStorage.getItem('GUEST_VERIFICATION_COMPLETED')).toBeNull();
+  expect(context.openGuestVerificationAlert).not.toHaveBeenCalled();
+  expect(context.setGuestVerifyModalVisible).toHaveBeenCalledWith(false);
+  expect(await AsyncStorage.getItem('GUEST_VERIFICATION_COMPLETED')).toBe('true');
 });

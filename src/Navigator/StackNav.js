@@ -10,14 +10,6 @@ import Onboard from '../Screen/OnboardScreen/Onboard';
 import Splash from '../Screen/SplashScreen/Splash';
 import Login from '../Screen/Auth/Login';
 import SignUp from '../Screen/Auth/SignUp';
-import VerifyOTP from '../Screen/Auth/VerifyOTP';
-import ChangeMail from '../Screen/Auth/ChangeMail';
-import VerifyMobileOTP from '../Screen/Auth/VerifyMobileOTP';
-import ChangeMobileNo from '../Screen/Auth/ChangeMobileNo';
-import AllSpecial from '../Screen/Specialization/AllSpecial';
-import ForgotMPIN from '../Screen/Auth/ForgotMPIN';
-import EnterOTP from '../Screen/Auth/EnterOTP';
-import ResetMPIN from '../Screen/Auth/ResetMPIN';
 import Main from '../Screen/Dashboard/Main';
 import CheckMembership from '../Screen/Specialization/CheckMembership';
 import TabNavigator from './TabNav';
@@ -30,7 +22,6 @@ import MOCCertification from '../Screen/Specialization/MOCCertification';
 import BoardCourse from '../Screen/Specialization/BoardCourse';
 import AddCertificate from '../Screen/Specialization/AddCertificate';
 import StateCourse from '../Screen/StateRequiredCourse/StateCourse';
-import MobileLoginOTP from '../Screen/Auth/MobileLogin';
 import ChooseState from '../Screen/StateSpecification/ChooseState';
 import StateInformation from '../Screen/StateSpecification/StateInformation';
 import CreateStateInfor from '../Screen/StateSpecification/CreateStateInfor';
@@ -120,29 +111,18 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import constants from '../Utils/Helpers/constants';
 import RegisterInterest from '../Screen/DetailsPageWebcast/RegisterInterest';
 import InterestCard from '../Screen/DetailsPageWebcast/InterestCard';
-import ChangePassword from '../Screen/Profile/ChangePassword';
 import AddToCartNo from '../Screen/DetailsPageWebcast/NoCart';
 import PrivacyPolicy from '../Screen/Auth/Privacy';
 import TermsAndConditions from '../Screen/Auth/TermsCond';
-import VerifyOTPEmail from '../Screen/Auth/SplashEmail';
-import ChangeMailSplash from '../Screen/Auth/SplashChangeMail';
-import LoginEmail from '../Screen/Auth/LoginEmail';
-import SplashMobile from '../Screen/Auth/SplashMobile';
 /**
  * Guest registration flow key constant.
  * @returns {string}
  */
 const GUEST_REGISTRATION_FLOW_KEY = 'GUEST_REGISTRATION_FLOW';
-import LoginChangeMail from '../Screen/Auth/LoginChangeMail';
 import { useDispatch, useSelector } from 'react-redux';
 import { dircetloginRequest, directloginRequest } from '../Redux/Reducers/AuthReducer';
 import { actvityBreakupRequest, cmenextactionRequest } from '../Redux/Reducers/CMEReducer';
 import { dashMbRequest, dashboardRequest, stateMandatoryRequest } from '../Redux/Reducers/DashboardReducer';
-import SplashMobileChange from '../Screen/Auth/SplashMobileChange';
-import LoginMobile from '../Screen/Auth/LoginMobile';
-import LoginMobileChange from '../Screen/Auth/LoginMobileChange';
-import AddMobile from '../Screen/Auth/AddMobile';
-import AddMobileLogin from '../Screen/Auth/AddMobileLogin';
 import { setCurrentScreen, trackEvent, trackScreen } from '../Utils/Helpers/Analytics';
 import { navigationRef, getCurrentRoute } from "./RootNavigation";
 
@@ -324,15 +304,6 @@ const StackNav = props => {
     Onboard: Onboard,
     Login: Login,
     SignUp: SignUp,
-    MobileLoginOTP: MobileLoginOTP,
-    VerifyOTP: VerifyOTP,
-    ChangeMail: ChangeMail,
-    VerifyMobileOTP: VerifyMobileOTP,
-    ChangeMobileNo: ChangeMobileNo,
-    AllSpecial: AllSpecial,
-    ForgotMPIN: ForgotMPIN,
-    EnterOTP: EnterOTP,
-    ResetMPIN: ResetMPIN,
     Main: Main,
     StateLicensePage: Main,
     PrimeCard: Main,
@@ -427,20 +398,9 @@ const StackNav = props => {
     NonMain: NonMain,
     RegisterInterest: RegisterInterest,
     InterestCard: InterestCard,
-    ChangePassword: ChangePassword,
     AddToCartNo: AddToCartNo,
     PrivacyPolicy: PrivacyPolicy,
-    TermsAndConditions: TermsAndConditions,
-    VerifyOTPEmail: VerifyOTPEmail,
-    ChangeMailSplash: ChangeMailSplash,
-    LoginEmail: LoginEmail,
-    SplashMobile: SplashMobile,
-    LoginChangeMail: LoginChangeMail,
-    SplashMobileChange: SplashMobileChange,
-    LoginMobile: LoginMobile,
-    LoginMobileChange: LoginMobileChange,
-    AddMobile: AddMobile,
-    AddMobileLogin: AddMobileLogin
+    TermsAndConditions: TermsAndConditions
   }
   const wasBackgrounded = useRef(false);
   const notificationPermissionBackground = useRef(false);

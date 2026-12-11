@@ -25,7 +25,7 @@ jest.mock('../src/Utils/Helpers/Dimen', () => n => n);
 const setup = () => {
   const navigation = {navigate: jest.fn()};
   const screen = render(<GuestHeroSection topBanners={[{title: 'Conference', banner_url: 'https://example.com/conference'}]} navigation={navigation} width={390} />);
-  fireEvent.press(screen.getByText('REGISTER NOW'));
+  fireEvent.press(screen.getByText('Register'));
   return {screen, navigation};
 };
 test('banner styles install once and return if website hydration removes them', () => {
@@ -159,7 +159,7 @@ test('requests conference details from the banner href on the initial tap', () =
     title: 'Conference', banner_url: 'https://example.com/other',
     html_content: '<a href="https://www.emedevents.com/cme/conference?ref=1&amp;source=banner">Register</a>',
   }]} navigation={{navigate: jest.fn()}} width={390} />);
-  fireEvent.press(screen.getByText('REGISTER NOW'));
+  fireEvent.press(screen.getByText('Register'));
   const url = 'https://www.emedevents.com/cme/conference?ref=1&source=banner';
   expect(mockDispatch).toHaveBeenCalledWith({type: 'WebCast/webcastDeatilsRequest', payload: {conference_url: 'conference'}, meta: {checkoutApiBase: `${CONFERENCE_CHECKOUT_API_BASE}`}});
   expect(screen.UNSAFE_getByType('WebView').props.source.uri).toBe(url);
@@ -186,7 +186,7 @@ test.each(['Back', 'Close banner page'])('reopens the same banner with a fresh W
     fireEvent.press(screen.getByLabelText(control));
     expect(screen.UNSAFE_queryByType(Modal)).toBeNull();
     expect(screen.UNSAFE_queryByType('WebView')).toBeNull();
-    fireEvent.press(screen.getByText('REGISTER NOW'));
+    fireEvent.press(screen.getByText('Register'));
     const reopened = screen.UNSAFE_getByType('WebView');
     expect(reopened).not.toBe(firstWeb);
     expect(reopened.props.source.uri).toBe('https://example.com/conference');
@@ -244,7 +244,7 @@ test('generic cme deep link maps to GuestHeroSection without auto-opening confer
   );
 
   expect(screen.UNSAFE_queryByType('WebView')).toBeNull();
-  expect(screen.getByText('REGISTER NOW')).toBeTruthy();
+  expect(screen.getByText('Register')).toBeTruthy();
 });
 
 test('whole hero card is clickable and opens the conference', () => {
@@ -302,7 +302,7 @@ test('focus listener preserves web view on back from Checkout (GuestHeroSection 
   );
 
   // 1. Open WebView
-  fireEvent.press(screen.getByText('REGISTER NOW'));
+  fireEvent.press(screen.getByText('Register'));
   expect(screen.UNSAFE_getByType(Modal).props.visible).toBe(true);
 
   // 2. Checkout is pushed -> blur event fires, Modal hides cleanly without destroying bannerPage
@@ -376,7 +376,7 @@ test('keeps modal covering Home through synchronous navigation blur and restores
   postApi.mockResolvedValueOnce({data: {success: true, conferenceId: 42}});
   try {
     const screen = render(<GuestHeroSection topBanners={[{title: 'Conference', banner_url: 'https://www.emedevents.com/conference'}]} navigation={navigation} width={390} />);
-    fireEvent.press(screen.getByText('REGISTER NOW'));
+    fireEvent.press(screen.getByText('Register'));
     const originalWeb = screen.UNSAFE_getByType('WebView');
     await act(async () => {
       await originalWeb.props.onMessage({nativeEvent: {url: 'https://www.emedevents.com/conference', data: JSON.stringify({
@@ -459,7 +459,7 @@ test('Past Conference label cannot hide a container containing the conference ti
 test('American Neurology banner loads its exact URL and provides a load-error view', () => {
   const url = 'https://www.emedevents.com/cme/american-neurology-summit-2027';
   const screen = render(<GuestHeroSection topBanners={[{title: 'American Neurology Summit 2027', banner_url: url}]} navigation={{navigate: jest.fn()}} width={390} />);
-  fireEvent.press(screen.getByText('REGISTER NOW'));
+  fireEvent.press(screen.getByText('Register'));
   const web = screen.UNSAFE_getByType('WebView');
   expect(web.props.source.uri).toBe(url);
   expect(web.props.onShouldStartLoadWithRequest({url})).toBe(true);
@@ -688,4 +688,180 @@ test('Help button and Zendesk widget functionality are completely removed and bl
   expect(helpButton.setAttribute).toHaveBeenCalledWith('data-guest-hero-help', 'true');
   expect(helpButton.remove).toHaveBeenCalled();
   expect(backTopDiv.remove).toHaveBeenCalled();
+});
+
+test('GuestHeroSection and GuestUserCards place title before organizer (unless logo exists) and use Register CTA with light price', () => {
+  const {
+    FeaturedConferenceCard,
+    FreeConferenceCard,
+    PopularConferenceCard,
+    LiveConferenceCard,
+  } = require('../src/Screen/HomePage/GuestUserModule/components/GuestUserCards');
+
+  // 1. GuestHeroSection: displayTitle before displayKicker, CTA = "Register"
+  const hero = render(
+    <GuestHeroSection
+      topBanners={[
+        {
+          title: 'Hero Summit 2027',
+          organizer_name: 'Acme CME',
+          banner_url: 'https://www.emedevents.com/cme/hero-summit',
+        },
+      ]}
+      navigation={{navigate: jest.fn()}}
+      width={390}
+    />
+  );
+  const heroTexts = hero.UNSAFE_getAllByType(require('react-native').Text).map(n => n.props.children);
+  expect(heroTexts.indexOf('Hero Summit 2027')).toBeGreaterThan(-1);
+  expect(heroTexts.indexOf('By Acme CME')).toBeGreaterThan(heroTexts.indexOf('Hero Summit 2027'));
+  expect(hero.getByText('Register')).toBeTruthy();
+
+  // 2. PopularConferenceCard (no logo): title before kicker, light price + Register CTA
+  const pop = render(
+    <PopularConferenceCard
+      item={{title: 'Popular Conf', kicker: 'By MedOrg', price: '$199', buttonText: 'REGISTER NOW'}}
+      width={390}
+    />
+  );
+  const popTexts = pop.UNSAFE_getAllByType(require('react-native').Text).map(n => n.props.children);
+  expect(popTexts.indexOf('By MedOrg')).toBeGreaterThan(popTexts.indexOf('Popular Conf'));
+  expect(pop.getByText('$199')).toBeTruthy();
+  expect(pop.getByText('Register')).toBeTruthy();
+
+  // 3. FreeConferenceCard (no logo): title before organization, FREE + Register CTA
+  const free = render(
+    <FreeConferenceCard
+      item={{title: 'Free Conf', organization: 'FreeOrg', price: 'FREE', buttonText: 'REGISTER NOW'}}
+    />
+  );
+  const freeTexts = free.UNSAFE_getAllByType(require('react-native').Text).map(n => n.props.children);
+  expect(freeTexts.indexOf('FreeOrg')).toBeGreaterThan(freeTexts.indexOf('Free Conf'));
+  expect(free.getByText('FREE')).toBeTruthy();
+  expect(free.getByText('Register')).toBeTruthy();
+
+  // 4. FeaturedConferenceCard (with logo): keeps org header before title, shows light price + Register CTA
+  const featured = render(
+    <FeaturedConferenceCard
+      item={{
+        title: 'Featured Conf',
+        organization: 'LogoOrg',
+        organizationLogo: 'https://example.com/logo.png',
+        price: '$299',
+        button: 'REGISTER NOW',
+      }}
+      width={390}
+    />
+  );
+  const featTexts = featured.UNSAFE_getAllByType(require('react-native').Text).map(n => n.props.children);
+  expect(featTexts.indexOf('Featured Conf')).toBeGreaterThan(featTexts.indexOf('LogoOrg'));
+  expect(featured.getByText('$299')).toBeTruthy();
+  expect(featured.getByText('Register')).toBeTruthy();
+
+  // 5. LiveConferenceCard: keeps title before org row, shows Register CTA
+  const live = render(
+    <LiveConferenceCard
+      item={{title: 'Live Conf', organization: 'LiveOrg', price: '$99', buttonText: 'Register Now'}}
+    />
+  );
+  expect(live.getByText('$99')).toBeTruthy();
+  expect(live.getByText('Register')).toBeTruthy();
+});
+
+test('GuestHeroSection applies banner/webview inside colors to card background and extracts WebView theme colors', () => {
+  const banners = [
+    {
+      title: 'Teal Conference',
+      banner_url: 'https://www.emedevents.com/cme/teal-conference-2027',
+      gradient_colors: ['#0F766E', '#115E59'],
+    },
+    {
+      title: 'WebView Synced Conference',
+      banner_url: 'https://www.emedevents.com/cme/synced-conference-2027',
+    },
+  ];
+  const screen = render(
+    <GuestHeroSection topBanners={banners} navigation={{navigate: jest.fn()}} width={390} />
+  );
+
+  const gradientsBefore = screen.UNSAFE_getAllByType('Gradient');
+  expect(gradientsBefore[0].props.colors).toEqual(['#0F766E', '#115E59']);
+  expect(gradientsBefore[1].props.colors).toEqual(['#2C4DB9', '#7A22B8']);
+
+  // Open second banner in WebView and simulate extracted WebView hero color message
+  const registerButtons = screen.getAllByText('Register');
+  fireEvent.press(registerButtons[1]);
+  const web = screen.UNSAFE_getByType('WebView');
+  act(() => {
+    web.props.onMessage({
+      nativeEvent: {
+        data: JSON.stringify({
+          type: 'guest-hero-banner-theme',
+          url: 'https://www.emedevents.com/cme/synced-conference-2027',
+          colors: ['rgb(190, 24, 93)', 'rgb(126, 34, 206)'],
+        }),
+      },
+    });
+  });
+
+  const gradientsAfter = screen.UNSAFE_getAllByType('Gradient');
+  expect(gradientsAfter[1].props.colors).toEqual(['#BE185D', '#7E22CE']);
+
+  // Verify injected WebView script extracts hero linear-gradient stops inside DOM
+  const vm = require('vm');
+  let installedStyle;
+  const posted = [];
+  const heroNode = {
+    className: 'Hero_section__abc',
+    style: {setProperty: jest.fn()},
+    querySelectorAll: () => [],
+  };
+  const context = vm.createContext({
+    window: {
+      location: {href: 'https://www.emedevents.com/cme/synced-conference-2027'},
+      getComputedStyle: el =>
+        el === heroNode
+          ? {backgroundImage: 'linear-gradient(135deg, rgb(180, 83, 9), rgb(124, 45, 18))', backgroundColor: 'rgba(0, 0, 0, 0)'}
+          : {},
+      ReactNativeWebView: {postMessage: msg => posted.push(JSON.parse(msg))},
+    },
+    location: {href: 'https://www.emedevents.com/cme/synced-conference-2027'},
+    setTimeout: jest.fn(),
+    clearTimeout: jest.fn(),
+    requestAnimationFrame: jest.fn(),
+    document: {
+      head: {appendChild: style => { installedStyle = style; }},
+      getElementById: () => installedStyle,
+      createElement: () => ({}),
+      querySelector: () => null,
+      querySelectorAll: selector => (selector.includes('Hero_section') ? [heroNode] : []),
+    },
+    MutationObserver: function () { this.observe = jest.fn(); },
+  });
+  mockInjectJavaScript.mockClear();
+  act(() => web.props.onLoadEnd());
+  vm.runInContext(mockInjectJavaScript.mock.calls[0][0], context);
+  const themeMessage = posted.find(m => m.type === 'guest-hero-banner-theme');
+  expect(themeMessage).toEqual({
+    type: 'guest-hero-banner-theme',
+    url: 'https://www.emedevents.com/cme/synced-conference-2027',
+    colors: ['rgb(180, 83, 9)', 'rgb(124, 45, 18)'],
+  });
+});
+
+test('uses Psychedelics in Clinical Medicine 2027 (#PCM2027) conference palette for hero card', () => {
+  const screen = render(
+    <GuestHeroSection
+      topBanners={[
+        {
+          title: 'Psychedelics in Clinical Medicine 2027',
+          banner_url: 'https://www.emedevents.com/cme/psychedelics-in-clinical-medicine-2027',
+        },
+      ]}
+      navigation={{navigate: jest.fn()}}
+      width={390}
+    />,
+  );
+  const gradients = screen.UNSAFE_getAllByType('Gradient');
+  expect(gradients[0].props.colors).toEqual(['#866AC3', '#5A4BB3', '#3B489F']);
 });

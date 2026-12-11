@@ -27,7 +27,6 @@ const SCREEN_NAME_MAP = {
   // ── Auth ──────────────────────────────────────────────────────────────────
   Login: 'Sign In',
   SignUp: 'Sign Up',
-  ForgotMPIN: 'Forgot Password',
 
   // ── Onboarding ────────────────────────────────────────────────────────────
   Splash: 'Splash Screen',

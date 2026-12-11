@@ -496,8 +496,7 @@ const ProfileMain = (props) => {
         { id: 0, name: "Contact Information", Img: Imagepath.Profile },
         { id: 1, name: "Professional Information", Img: Imagepath.ProfImg },
         ...(allProfTake ? [{ id: 2, name: "State Licenses", Img: Imagepath.StateImg }] : []),
-        { id: 3, name: "Certification Boards", Img: Imagepath.BoardImg },
-        { id: 5, name: "Change Password", Img: Imagepath.PassChange }
+        { id: 3, name: "Certification Boards", Img: Imagepath.BoardImg }
     ];
     const text = useMemo(() => {
         const specSource = effectiveAllHandle?.specialities || effectiveAllHandle?.professional_information?.specialities;
@@ -678,9 +677,6 @@ const ProfileMain = (props) => {
                         );
                     } else if (item?.id == 4) {
                         props.navigation.navigate("EmpInfo", { EmpData: allHandle });
-                    } else if (item?.id == 5) {
-                        Keyboard.dismiss();
-                        props.navigation.navigate("ChangePassword");
                     }
 
                 }}

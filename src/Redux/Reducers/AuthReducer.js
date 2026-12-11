@@ -101,6 +101,9 @@ const initialState = {
   refreshTokenResponse: {},
   directloginResponse: {},
   dircetloginResponse: {},
+  authCodeSendResponse: {},
+  authCodeVerifyResponse: {},
+  authCodeSignupResponse: {},
   refreshToken: null,
   headerError: null
 };
@@ -1176,6 +1179,53 @@ refreshTokenFailure(state, action) {
       state.error = action.error;
       state.status = action.type;
     },
+    authCodeSendRequest(state, action) {
+      state.authCodeSendResponse = {};
+      state.status = action.type;
+    },
+    authCodeSendSuccess(state, action) {
+      state.authCodeSendResponse = action.payload;
+      state.status = action.type;
+    },
+    authCodeSendFailure(state, action) {
+      state.authCodeSendResponse = action.payload || {};
+      state.error = action.error;
+      state.status = action.type;
+    },
+    authCodeVerifyRequest(state, action) {
+      state.authCodeVerifyResponse = {};
+      state.status = action.type;
+    },
+    authCodeVerifySuccess(state, action) {
+      state.authCodeVerifyResponse = action.payload;
+      state.status = action.type;
+    },
+    authCodeVerifyFailure(state, action) {
+      state.authCodeVerifyResponse = action.payload || {};
+      state.error = action.error;
+      state.status = action.type;
+    },
+    authCodeSignupRequest(state, action) {
+      state.authCodeSignupResponse = {};
+      state.status = action.type;
+    },
+    authCodeSignupSuccess(state, action) {
+      state.authCodeSignupResponse = action.payload;
+      state.status = action.type;
+    },
+    authCodeSignupFailure(state, action) {
+      state.authCodeSignupResponse = action.payload || {};
+      state.error = action.error;
+      state.status = action.type;
+    },
+    clearAuthCodeState(state) {
+      state.authCodeSendResponse = {};
+      state.authCodeVerifyResponse = {};
+      state.authCodeSignupResponse = {};
+      if (String(state.status || '').startsWith('Auth/authCode')) {
+        state.status = '';
+      }
+    },
   },
 });
 
@@ -1287,6 +1337,16 @@ export const {
   dircetloginRequest,
   dircetloginSuccess,
   dircetloginFailure,
+  authCodeSendRequest,
+  authCodeSendSuccess,
+  authCodeSendFailure,
+  authCodeVerifyRequest,
+  authCodeVerifySuccess,
+  authCodeVerifyFailure,
+  authCodeSignupRequest,
+  authCodeSignupSuccess,
+  authCodeSignupFailure,
+  clearAuthCodeState,
 } = AuthSlice.actions;
 /**
  * Auth reducer default export.

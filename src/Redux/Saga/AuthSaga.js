@@ -78,6 +78,12 @@ import {
   directloginFailure,
   dircetloginSuccess,
   dircetloginFailure,
+  authCodeSendSuccess,
+  authCodeSendFailure,
+  authCodeVerifySuccess,
+  authCodeVerifyFailure,
+  authCodeSignupSuccess,
+  authCodeSignupFailure,
 } from '../Reducers/AuthReducer';
 import { postApi, getApi } from '../../Utils/Helpers/ApiRequest';
 import axios from 'axios';
@@ -85,6 +91,7 @@ import { getBasicAuthorizationHeader } from '../../Utils/Helpers/BasicAuth';
 import getUserAgentJSON from '../../Utils/Helpers/UserAgent';
 import { getPublicIP } from '../../Utils/Helpers/IPServer';
 import { resolveSignupLocation } from '../../Utils/Helpers/SignupLocation';
+import { clearGuestSignupDraft } from '../../Utils/Helpers/GuestSignupDraft';
 /**
  * Selects the auth slice from the root Redux state.
  *
@@ -1435,6 +1442,145 @@ export function* refreshTokenSaga(action) {
   }
 }
 
+function* persistAuthCodeSessionSaga(reply) {
+  const user = reply?.user;
+  const token = reply?.token;
+  if (reply?.result !== 'signed_in' || !token || !user) return;
+  if (user?.is_organizer === true || user?.is_organizer === 1 || user?.is_organizer === '1') {
+    return;
+  }
+
+  const subscriptionUser = String(user?.subscription_user || '').trim().toLowerCase();
+  const subscriptions = Array.isArray(user?.subscriptions) ? user.subscriptions : [];
+  const isGuestPrimeUser = subscriptionUser === 'non-subscribed' && subscriptions.length === 0;
+
+  yield call(AsyncStorage.setItem, constants.TOKEN, token);
+  if (reply?.refresh_token) {
+    yield call(AsyncStorage.setItem, constants.REFRESH_TOKEN, reply.refresh_token);
+  }
+  yield call(AsyncStorage.setItem, constants.PROFESSION, JSON.stringify(user));
+  if (user?.email) {
+    yield call(AsyncStorage.setItem, constants.EMAIL, String(user.email));
+  }
+  yield call(AsyncStorage.setItem, constants.AUTH_USER_DATA, JSON.stringify(reply));
+  yield call(AsyncStorage.setItem, constants.VERIFYSTATEDATA, JSON.stringify(user));
+  yield call(AsyncStorage.setItem, constants.GUEST_PRIME_USER, JSON.stringify(isGuestPrimeUser));
+  yield call(AsyncStorage.setItem, constants.EMAVER, JSON.stringify(1));
+  yield call(AsyncStorage.removeItem, 'GUEST_REGISTRATION_FLOW');
+  yield call(AsyncStorage.removeItem, 'GUEST_PRIME_VERIFICATION_PENDING');
+  yield call(AsyncStorage.removeItem, 'IS_GUEST_CONVERTED_USER');
+  yield call(clearGuestSignupDraft);
+
+  if (isNonUsaAccount(user)) {
+    yield call(writeNonUsaFlowState, {
+      userType: 'non_usa',
+      isNonUsa: true,
+      emailVerified: true,
+      professionCompleted: true,
+      signupCompleted: true,
+      email: user?.email || '',
+      profession: user?.profession || '',
+      profession_type: user?.profession_type || '',
+    });
+  } else {
+    try {
+      yield call(clearNonUsaFlowState);
+    } catch (_) {}
+  }
+
+  yield put(tokenSuccess(token));
+  yield put(loginSuccess(reply));
+  yield put(signupSuccess(reply));
+}
+
+export function* authCodeSendSaga(action) {
+  const ipAddress = getPublicIP();
+  const header = {
+    Accept: 'application/json',
+    contenttype: 'application/json',
+    IPADDRESS: ipAddress || '',
+  };
+  try {
+    const response = yield call(postApi, 'auth-code/send', action.payload, header);
+    const data = response?.data;
+    if (typeof data?.result === 'string') {
+      yield put(authCodeSendSuccess(data));
+    } else {
+      yield put(authCodeSendFailure(data || { msg: 'Something went wrong. Please try again.' }));
+    }
+  } catch (error) {
+    const data = error?.response?.data;
+    if (typeof data?.result === 'string') {
+      yield put(authCodeSendSuccess(data));
+    } else {
+      yield put(authCodeSendFailure(data || { msg: error?.message || 'Something went wrong. Please try again.' }));
+    }
+  }
+}
+
+export function* authCodeVerifySaga(action) {
+  const ipAddress = getPublicIP();
+  const header = {
+    Accept: 'application/json',
+    contenttype: 'application/json',
+    IPADDRESS: ipAddress || '',
+  };
+  try {
+    const response = yield call(postApi, 'auth-code/verify', action.payload, header);
+    const data = response?.data;
+    if (typeof data?.result === 'string') {
+      if (data.result === 'signed_in') {
+        yield call(persistAuthCodeSessionSaga, data);
+      }
+      yield put(authCodeVerifySuccess(data));
+    } else {
+      yield put(authCodeVerifyFailure(data || { msg: 'Something went wrong. Please try again.' }));
+    }
+  } catch (error) {
+    const data = error?.response?.data;
+    if (typeof data?.result === 'string') {
+      if (data.result === 'signed_in') {
+        yield call(persistAuthCodeSessionSaga, data);
+      }
+      yield put(authCodeVerifySuccess(data));
+    } else {
+      yield put(authCodeVerifyFailure(data || { msg: error?.message || 'Something went wrong. Please try again.' }));
+    }
+  }
+}
+
+export function* authCodeSignupSaga(action) {
+  const ipAddress = getPublicIP();
+  const header = {
+    Accept: 'application/json',
+    contenttype: 'application/json',
+    IPADDRESS: ipAddress || '',
+    skipPhoneNormalization: true,
+  };
+  try {
+    const response = yield call(postApi, 'auth-code/complete-signup', action.payload, header);
+    const data = response?.data;
+    if (typeof data?.result === 'string') {
+      if (data.result === 'signed_in') {
+        yield call(persistAuthCodeSessionSaga, data);
+      }
+      yield put(authCodeSignupSuccess(data));
+    } else {
+      yield put(authCodeSignupFailure(data || { msg: 'Something went wrong. Please try again.' }));
+    }
+  } catch (error) {
+    const data = error?.response?.data;
+    if (typeof data?.result === 'string') {
+      if (data.result === 'signed_in') {
+        yield call(persistAuthCodeSessionSaga, data);
+      }
+      yield put(authCodeSignupSuccess(data));
+    } else {
+      yield put(authCodeSignupFailure(data || { msg: error?.message || 'Something went wrong. Please try again.' }));
+    }
+  }
+}
+
 /**
  * Watch function array.
  * @returns {Array}
@@ -1544,6 +1690,15 @@ const watchFunction = [
   })(),
   (function* () {
     yield takeLatest('Auth/dircetloginRequest', directlogin_Saga);
+  })(),
+  (function* () {
+    yield takeLatest('Auth/authCodeSendRequest', authCodeSendSaga);
+  })(),
+  (function* () {
+    yield takeLatest('Auth/authCodeVerifyRequest', authCodeVerifySaga);
+  })(),
+  (function* () {
+    yield takeLatest('Auth/authCodeSignupRequest', authCodeSignupSaga);
   })()
 ];
 

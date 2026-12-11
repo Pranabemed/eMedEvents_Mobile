@@ -297,8 +297,10 @@ const PreTest = (props) => {
 
   const [assessmentLoad, setAssessmentLoad] = useState(null);
   const [loadError, setLoadError] = useState(false);
+  const emptyPostTransitionRef = useRef(null);
   useEffect(() => {
     setAssessmentLoad(null);
+    emptyPostTransitionRef.current = null;
     setLoadError(false);
     setTestData(null);
     setHeaderText('');
@@ -325,13 +327,85 @@ const PreTest = (props) => {
         showErrorAlert('Please connect to internet', err);
       }
     });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; emptyPostTransitionRef.current = null; };
   }, [isFocus, assessmentActivityId]);
 
   const hasFreshAssessment = isFocus && Boolean(assessmentLoad) && assessmentLoad.id === assessmentActivityId &&
     CMEReducer.startTestResponse !== assessmentLoad?.questions &&
     CMEReducer.cmedulicateResponse !== assessmentLoad?.metadata;
-  const showLoader = !hasFreshAssessment || testData !== CMEReducer.startTestResponse;
+  const freshTests = CMEReducer.startTestResponse?.testData;
+  const emptyPostTest = hasFreshAssessment && isPostTestFlow && Array.isArray(freshTests) &&
+    (freshTests.length === 0 || freshTests.every(test => {
+      const groups = test?.questions;
+      return groups && typeof groups === 'object' &&
+        Object.values(groups).every(questions => Array.isArray(questions) && questions.length === 0);
+    }));
+  const showLoader = !hasFreshAssessment || testData !== CMEReducer.startTestResponse || emptyPostTest;
+
+  useEffect(() => {
+    if (!emptyPostTest || loadError || emptyPostTransitionRef.current) return;
+    const metadata = CMEReducer.cmedulicateResponse;
+    const conferenceId = metadata?.conferenceId || metadata?.conference_id ||
+      props?.route?.params?.activityID?.conference_id || props?.route?.params?.FullID?.conferenceId;
+    const nextId = metadata?.next_activity_id;
+    const pending = { response: CMEReducer.cmenextactionResponse, conferenceId, dispatched: false };
+    emptyPostTransitionRef.current = pending;
+    if (!conferenceId) {
+      setLoadError(true);
+      return;
+    }
+    connectionrequest().then(() => {
+      if (emptyPostTransitionRef.current !== pending) return;
+      pending.dispatched = true;
+      dispatch(cmenextactionRequest({
+        conference_id: conferenceId,
+        ActivityId: nextId || assessmentActivityId,
+      }));
+    }).catch(() => {
+      if (emptyPostTransitionRef.current === pending) setLoadError(true);
+    });
+  }, [emptyPostTest, loadError, assessmentActivityId]);
+
+  useEffect(() => {
+    const pending = emptyPostTransitionRef.current;
+    if (!isFocus || !pending?.dispatched) return;
+    if (CMEReducer.status === 'CME/cmenextactionFailure') {
+      setLoadError(true);
+      return;
+    }
+    const next = CMEReducer.cmenextactionResponse;
+    if (!next || next === pending.response || pending.handled) return;
+    const responseConferenceId = next.conferenceId || next.conference_id;
+    if (responseConferenceId && String(responseConferenceId) !== String(pending.conferenceId)) return;
+    pending.handled = true;
+    const nextId = next.next_activity_id;
+    const text = String(next.next_activity_text || '');
+    const conferenceId = next.conferenceId || next.conference_id || CMEReducer.cmedulicateResponse?.conferenceId;
+    // Do not loop into the same empty test or manufacture completion locally.
+    if (!nextId || String(nextId) === String(assessmentActivityId)) {
+      setLoadError(true);
+      return;
+    }
+    if (/certificate/i.test(text)) {
+      props.navigation.navigate('DownloadCertificate', {
+        examID: { examID: props?.route?.params?.examID, CertificateActivityId: next },
+      });
+    } else if (/survey|feedback|evaluation|assessment|test/i.test(text)) {
+      props.navigation.navigate('PreTest', {
+        ...(props?.route?.params || {}),
+        nodata: undefined,
+        testFlowType: /survey|feedback|evaluation/i.test(text) ? 'survey' : /pre/i.test(text) ? 'pre' : 'post',
+        activityID: { activityID: nextId, conference_id: conferenceId, text },
+        FullID: { FullID: nextId, startTest: 'startTest', wholedata: next, Wktext: text, conferenceId },
+      });
+    } else {
+      props.navigation.navigate('VideoComponent', {
+        ...(props?.route?.params || {}), testFlowType: 'video', preserveVideoContent: false,
+        activityID: { ...next, activityID: nextId, conference_id: conferenceId, text },
+        postdata: next,
+      });
+    }
+  }, [isFocus, CMEReducer.status, CMEReducer.cmenextactionResponse, assessmentActivityId]);
   useEffect(() => {
     if (!hasFreshAssessment) return;
     setTestData(CMEReducer.startTestResponse);

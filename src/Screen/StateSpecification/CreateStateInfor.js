@@ -28,6 +28,7 @@ import { useIsFocused, CommonActions } from '@react-navigation/native';
 import { getCountryAndDialCode } from '../../Utils/Helpers/IPServer';
 import DropdownInputs from '../../Components/DropDownSec';
 import CityComponent from './CityComponent';
+import PraticingStateComponent from '../Specialization/PraticingStateComponent';
 import CustomizedYear from './CustomizedYear';
 import Imagepath from '../../Themes/Imagepath';
 import Header from '../../Components/Header';
@@ -70,6 +71,14 @@ const isCheckMembershipEligible = async (dashboardReducer, authReducer) => {
         return false;
     }
 };
+const sanitizeStateName = (value) => {
+    const trimmed = String(value || '').trim();
+    if (!trimmed || /^(u\.?s\.?a\.?|united states)$/i.test(trimmed)) {
+        return '';
+    }
+    return trimmed;
+};
+
 /**
  * Create state infor component.
  * @param {*} props - Input value.
@@ -82,7 +91,12 @@ const CreateStateInfor = (props) => {
     } = useContext(AppContext);
     console.log(props?.route?.params, "props?.route?.params?.dataVerify")
     const [finalverify, setFinalverify] = useState(null);
-    const [takestate, setTakestate] = useState("");
+    const [takestate, setTakestate] = useState([]);
+    const [selectedStateId, setSelectedStateId] = useState("");
+    const [selectedStateName, setSelectedStateName] = useState("");
+    const [statePicker, setStatePicker] = useState(false);
+    const [filteredStates, setFilteredStates] = useState([]);
+    const [stateSearch, setStateSearch] = useState("");
     const [cityReq, setCityReq] = useState("");
     const [noloadnew, setNoloadnew] = useState(false);
     const pendingLicenseRef = useRef(null);
@@ -182,15 +196,20 @@ const CreateStateInfor = (props) => {
         }
     }, [DashboardReducer?.mainprofileResponse, AuthReducer, finalverify, props.navigation]);
     useEffect(() => {
-        if (!licenseStateId) return;
+        const initialStateId =
+            selectedStateId ||
+            licenseStateId ||
+            DashboardReducer?.mainprofileResponse?.user_address?.state_id ||
+            '';
+        if (!initialStateId) return;
         connectionrequest()
             .then(() => {
-                dispatch(cityWiseRequest(licenseStateId));
+                dispatch(cityWiseRequest(initialStateId));
             })
             .catch((err) => {
                 showErrorAlert("Please connect to internet", err);
             });
-    }, [licenseStateId, isFocus]);
+    }, [selectedStateId, licenseStateId, DashboardReducer?.mainprofileResponse?.user_address?.state_id, isFocus]);
     const userLocation = AuthReducer?.verifymobileResponse?.user?.user_location || finalverify?.user_location || finalverify?.user?.user_location || props?.route?.params?.dataVerify?.user_location || props?.route?.params?.dataVerify?.allDat?.user_location || props?.route?.params?.dataVerify?.allDat?.user?.user_location;
     /**
 * Remove last word utility.
@@ -198,8 +217,8 @@ const CreateStateInfor = (props) => {
 * @returns {*}
 */
     const removeLastWord = (text) => {
-        const words = text.split(',')[0].trim();
-        return words;
+        const words = String(text || '').split(',')[0].trim();
+        return sanitizeStateName(words);
     };
     const result = useMemo(() => {
         return userLocation ? removeLastWord(userLocation) : "";
@@ -236,10 +255,10 @@ const CreateStateInfor = (props) => {
     ]);
 
     useEffect(() => {
-        if (shouldCallPracticeState) {
+        if (!Array.isArray(takestate) || takestate.length === 0) {
             Praticing_State();
         }
-    }, [isFocus, shouldCallPracticeState]);
+    }, [isFocus, takestate?.length]);
     /**
 * Praticing state component.
 * @returns {void}
@@ -254,6 +273,82 @@ const CreateStateInfor = (props) => {
                 showErrorAlert('Please connect to Internet', err);
             });
     }
+    const activeStateId = useMemo(() => {
+        return (
+            selectedStateId ||
+            licenseStateId ||
+            DashboardReducer?.mainprofileResponse?.user_address?.state_id ||
+            cityReq ||
+            ''
+        );
+    }, [selectedStateId, licenseStateId, DashboardReducer?.mainprofileResponse?.user_address?.state_id, cityReq]);
+
+    const displayLicensureState = useMemo(() => {
+        return sanitizeStateName(
+            selectedStateName ||
+            result ||
+            DashboardReducer?.mainprofileResponse?.user_address?.state_name ||
+            '',
+        );
+    }, [selectedStateName, result, DashboardReducer?.mainprofileResponse?.user_address?.state_name]);
+
+    const searchStateNamePratice = (text) => {
+        const sourceList = Array.isArray(takestate) ? takestate : [];
+        setStateSearch(text);
+        if (text) {
+            const needle = text.trim().toUpperCase();
+            const matched = sourceList.filter((item) => {
+                const label = String(item?.state_name || item?.name || '').toUpperCase();
+                return label.indexOf(needle) > -1;
+            });
+            setFilteredStates(matched);
+        } else {
+            setFilteredStates(sourceList);
+        }
+    };
+
+    const openStatePicker = () => {
+        setFilteredStates(Array.isArray(takestate) ? takestate : []);
+        setStateSearch('');
+        setStatePicker(true);
+    };
+
+    const openCityPicker = () => {
+        if (!activeStateId) {
+            showErrorAlert("Select your licensure state");
+            return;
+        }
+        setCitypicker(!citypicker);
+    };
+
+    useEffect(() => {
+        const cachedStates = AuthReducer?.stateResponse?.states;
+        if (Array.isArray(cachedStates) && cachedStates.length > 0 && takestate.length === 0) {
+            setTakestate(cachedStates);
+            setFilteredStates(cachedStates);
+        }
+    }, [AuthReducer?.stateResponse?.states, takestate.length]);
+
+    const handleSelectState = (item) => {
+        const nextId = item?.id ?? '';
+        const nextName = sanitizeStateName(item?.state_name || item?.name || '');
+        if (String(nextId) !== String(activeStateId)) {
+            setCity('');
+            setCityId('');
+            setCitysave('');
+            setCityallfetched([]);
+            setCitywiseallow([]);
+        }
+        setSelectedStateId(nextId);
+        setSelectedStateName(nextName);
+        setCityReq(nextId);
+        setStateSearch('');
+        setFilteredStates(Array.isArray(takestate) ? takestate : []);
+        setStatePicker(false);
+        if (nextId) {
+            cityTake(nextId);
+        }
+    };
     /**
 * Search city handle utility.
 * @param {*} text - Input value.
@@ -337,29 +432,44 @@ const CreateStateInfor = (props) => {
 * @returns {*}
 */
     const fetchIdByName = (data, name) => {
-        console.log(data, name, "name-------")
-        const foundItem = data.find(item => item.name.toLowerCase() === name.toLowerCase());
+        if (!Array.isArray(data) || !name) return null;
+        const foundItem = data.find(item => String(item?.state_name || item?.name || '').toLowerCase() === String(name).toLowerCase());
         return foundItem ? foundItem.id : null;
     };
 
     useEffect(() => {
-        if (takestate) {
-            const takeAll = wrapDataInDoubleArray();
-            const states = takeAll[0];
-            const stateName = result;
-            const stateId = fetchIdByName(states, stateName);
-            cityTake(stateId);
-            setCityReq(stateId);
-            console.log(takeAll, "takeAll-----", stateId, states);
+        if (Array.isArray(takestate) && takestate.length > 0 && !selectedStateId) {
+            const candidateStateName = sanitizeStateName(
+                result || DashboardReducer?.mainprofileResponse?.user_address?.state_name || '',
+            );
+            const matchedById = licenseStateId || DashboardReducer?.mainprofileResponse?.user_address?.state_id;
+            const matchedItem = matchedById
+                ? takestate.find(item => String(item?.id) === String(matchedById))
+                : candidateStateName
+                    ? takestate.find(item => String(item?.state_name || item?.name || '').toLowerCase() === candidateStateName.toLowerCase())
+                    : null;
+            if (matchedItem) {
+                setSelectedStateId(matchedItem.id);
+                setSelectedStateName(sanitizeStateName(matchedItem.state_name || matchedItem.name));
+                setCityReq(matchedItem.id);
+            } else if (candidateStateName) {
+                const stateId = fetchIdByName(takestate, candidateStateName);
+                if (stateId) {
+                    setSelectedStateId(stateId);
+                    setSelectedStateName(candidateStateName);
+                    setCityReq(stateId);
+                }
+            }
         }
-    }, [takestate]);
+    }, [takestate, selectedStateId, result, licenseStateId, DashboardReducer?.mainprofileResponse?.user_address?.state_id, DashboardReducer?.mainprofileResponse?.user_address?.state_name]);
     /**
 * City take utility.
 * @param {*} handletake - Input value.
 * @returns {void}
 */
     const cityTake = (handletake) => {
-        const handleID = DashboardReducer?.mainprofileResponse?.user_address?.state_id || handletake;
+        const handleID = handletake || selectedStateId || licenseStateId || DashboardReducer?.mainprofileResponse?.user_address?.state_id;
+        if (!handleID) return;
         connectionrequest()
             .then(() => {
                 dispatch(cityWiseRequest(handleID))
@@ -369,7 +479,8 @@ const CreateStateInfor = (props) => {
             })
     }
     useEffect(() => {
-        const handleIDs = DashboardReducer?.mainprofileResponse?.user_address?.state_id || cityReq;
+        const handleIDs = selectedStateId || cityReq || licenseStateId || DashboardReducer?.mainprofileResponse?.user_address?.state_id;
+        if (!handleIDs) return;
         connectionrequest()
             .then(() => {
                 dispatch(cityWiseRequest(handleIDs))
@@ -377,7 +488,7 @@ const CreateStateInfor = (props) => {
             .catch((err) => {
                 showErrorAlert("Please connect to internet", err)
             })
-    }, [cityReq, DashboardReducer?.mainprofileResponse?.user_address?.state_id])
+    }, [selectedStateId, cityReq, licenseStateId, DashboardReducer?.mainprofileResponse?.user_address?.state_id])
     console.log(finalShowDate, "finaldatae");
     /**
 * Handles city name.
@@ -541,7 +652,9 @@ const CreateStateInfor = (props) => {
             finalverify?.user?.renewal_date ||
             props?.route?.params?.dataVerify?.allDat?.renewal_date ||
             props?.route?.params?.dataVerify?.allDat?.user?.renewal_date;
-        if (!city) {
+        if (!activeStateId) {
+            showErrorAlert("Select your licensure state");
+        } else if (!city) {
             showErrorAlert("Select your city");
         } else if (!zipcode) {
             showErrorAlert("Enter your zipcode")
@@ -556,10 +669,9 @@ const CreateStateInfor = (props) => {
                 showErrorAlert("Select your licensure renewal year");
             }
         } else {
-            let obj1 = {}
-            connectionrequest()
-                .catch((err) => showErrorAlert("Please connect to internet", err))
             let obj = {
+                "state_id": activeStateId,
+                "license_state_id": activeStateId,
                 "license_number": licno,
                 "license_expiry_date": AuthReducer?.verifymobileResponse?.user?.renewal_date
                     ? `${moment(AuthReducer?.verifymobileResponse?.user?.renewal_date, "MMM DD").format("DD-MM")}-${cdate}`
@@ -577,7 +689,7 @@ const CreateStateInfor = (props) => {
             connectionrequest()
                 .then(() => {
                     if (props?.route?.params?.allowStateInfoFlow === true) {
-                        const stateId = DashboardReducer?.mainprofileResponse?.user_address?.state_id || licenseStateId || cityReq;
+                        const stateId = activeStateId;
                         const expiryDate = moment(obj.license_expiry_date, ['DD-MM-YYYY', moment.ISO_8601], true);
                         if (!stateId || !expiryDate.isValid()) {
                             showErrorAlert('Please check your state and license expiry date');
@@ -601,11 +713,14 @@ const CreateStateInfor = (props) => {
             case 'Auth/stateRequest':
                 status = AuthReducer.status;
                 break;
-            case 'Auth/stateSuccess':
+            case 'Auth/stateSuccess': {
                 status = AuthReducer.status;
-                setTakestate(AuthReducer?.stateResponse?.states);
+                const nextStates = Array.isArray(AuthReducer?.stateResponse?.states) ? AuthReducer.stateResponse.states : [];
+                setTakestate(nextStates);
+                setFilteredStates(nextStates);
                 // Output: The ID for "Alabama" is: 2
                 break;
+            }
             case 'Auth/stateFailure':
                 status = AuthReducer.status;
                 break;
@@ -783,7 +898,16 @@ const CreateStateInfor = (props) => {
         <>
             <MyStatusBar barStyle={'light-content'} backgroundColor={Colorpath.Pagebg} />
             <SafeAreaView style={{ flex: 1, backgroundColor: Colorpath.Pagebg }}>
-                {citypicker ? (<CityComponent
+                {statePicker ? (
+                    <PraticingStateComponent
+                        handlePratcing={handleSelectState}
+                        slistpratice={filteredStates}
+                        setPratice={setStatePicker}
+                        searchpratice={stateSearch}
+                        searchStateNamePratice={searchStateNamePratice}
+                        setSearchpratice={setStateSearch}
+                    />
+                ) : citypicker ? (<CityComponent
                     handleCityName={handleCityName}
                     setCitypicker={setCitypicker}
                     citysave={citysave}
@@ -814,7 +938,7 @@ const CreateStateInfor = (props) => {
                         <ScrollView contentContainerStyle={{ paddingBottom: normalize(120) }}>
                             <View style={{ paddingHorizontal: normalize(14), paddingVertical: normalize(10) }}>
                                 <Text style={{ fontFamily: Fonts.InterSemiBold, fontWeight: "bold", fontSize: 22, color: '#000000' }}>
-                                    {` ${result ? result : DashboardReducer?.mainprofileResponse?.user_address?.state_name || ""} State License \n Information`}
+                                    {"License Information"}
                                 </Text>
                             </View>
                             <View style={{ paddingHorizontal: normalize(18) }}>
@@ -928,22 +1052,36 @@ const CreateStateInfor = (props) => {
                                             </View>
                                         </View>
                                     </View>
-                                    <View style={{ paddingHorizontal: normalize(0), paddingVertical: normalize(10) }}>
-                                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: normalize(2) }}>
-                                            <Text style={{ fontFamily: Fonts.InterRegular, fontSize: 14, color: "#999999" }}>
-                                                {"Licensure State"}
-                                            </Text>
-                                        </View>
-                                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: normalize(2) }}>
-                                            <Text style={{ fontFamily: Fonts.InterSemiBold, fontWeight: "bold", fontSize: 16, color: "#000000" }}>
-                                                {result ? result : DashboardReducer?.mainprofileResponse?.user_address?.state_name}
-                                            </Text>
-                                        </View>
+                                    <View style={{ paddingHorizontal: normalize(0), paddingVertical: normalize(0) }}>
+                                        <TouchableOpacity
+                                            onPress={openStatePicker}
+                                            style={styles.formContainer}
+                                        >
+                                            <InputField
+                                                dropdownPresentation
+                                                label="Licensure State*"
+                                                value={displayLicensureState}
+                                                placeholder=""
+                                                placeholderTextColor="#949494"
+                                                keyboardType="default"
+                                                showCountryCode={false}
+                                                maxLength={50}
+                                                editable={false}
+                                                leftIcon={<DropdownIcon name="chevron-small-down" size={25} color="#949494" />}
+                                                onLeftIconPress={openStatePicker}
+                                                marginleft={normalize(250)}
+                                                onwholePress={openStatePicker}
+                                                spaceneeded={true}
+                                            />
+                                        </TouchableOpacity>
                                     </View>
                                     <View style={{ flexDirection: "row" }}>
                                         <View style={{ flex: 1, paddingHorizontal: normalize(0), paddingVertical: normalize(0), marginRight: 8 }}>
                                             <View>
-                                                <TouchableOpacity onPress={() => setCitypicker(!citypicker)} style={[styles.formContainerrow]}>
+                                                <TouchableOpacity
+                                                    onPress={openCityPicker}
+                                                    style={[styles.formContainerrow]}
+                                                >
                                                     {/* <CustomInputTouchable
                                                         label="City*"
                                                         value={city ? `${city.split(' ')[0]}...` : ''}
@@ -963,9 +1101,9 @@ const CreateStateInfor = (props) => {
                                                         maxLength={15}
                                                         editable={false}
                                                         leftIcon={<DropdownIcon name="chevron-small-down" size={25} color="#949494" />}
-                                                        onLeftIconPress={() => setCitypicker(!citypicker)}
+                                                        onLeftIconPress={openCityPicker}
                                                         marginleft={normalize(105)}
-                                                        onwholePress={() => setCitypicker(!citypicker)}
+                                                        onwholePress={openCityPicker}
                                                         spaceneeded={true}
                                                     />
                                                 </TouchableOpacity>

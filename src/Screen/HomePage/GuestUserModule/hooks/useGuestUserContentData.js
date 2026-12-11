@@ -282,7 +282,7 @@ onPress: detailUrl => {
         price: String(rawPrice).trim().toUpperCase() === 'FREE'
           ? 'FREE'
           : `${currencyPrefix}${rawPrice}`,
-        buttonText: getText(c?.buttonText, c?.button_text, c?.button, c?.cta_text) || getHtmlButtonText(c) || 'Register Now',
+        buttonText: getText(c?.buttonText, c?.button_text, c?.button, c?.cta_text) || getHtmlButtonText(c) || 'Register',
         detailpageUrl,
                 /**
  * On organizer press utility.
@@ -335,7 +335,7 @@ onPress: detailUrl => {
         location: getText(c?.course_location, c?.location, c?.venue, c?.city),
         credit: getCmeLabel(c),
         price: getPriceLabel(c),
-        buttonText: getText(c?.buttonText, c?.button_text, c?.button, c?.cta_text) || 'REGISTER NOW',
+        buttonText: getText(c?.buttonText, c?.button_text, c?.button, c?.cta_text) || 'Register',
         detailpageUrl,
                 /**
  * On press helper.

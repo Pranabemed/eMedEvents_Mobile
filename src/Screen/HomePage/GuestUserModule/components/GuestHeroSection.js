@@ -13,6 +13,7 @@ import { webcastDeatilsRequest } from '../../../../Redux/Reducers/WebcastReducer
 import { CONFERENCE_CHECKOUT_API_BASE, getConferenceSlug } from '../../../../Utils/Helpers/ConferenceCheckoutApi';
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, InteractionManager, Modal, Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import SkeletonPlaceholder from 'react-native-skeleton-placeholder';
 import { WebView } from 'react-native-webview';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -35,6 +36,118 @@ import { GuestHeroShimmer } from './GuestUserShimmers';
 import normalize from '../../../../Utils/Helpers/Dimen';
 import Loader from '../../../../Utils/Helpers/Loader';
 import useConferenceCheckout, { conferenceCheckoutScript } from '../../../GlobalSupport/hooks/useConferenceCheckout';
+
+// Shared by the visible page and the per-banner background color probe.
+const bannerThemeDetectionScript = `
+      try {
+        if (
+          typeof window.getComputedStyle === 'function' &&
+          window.ReactNativeWebView &&
+          typeof window.ReactNativeWebView.postMessage === 'function'
+        ) {
+          var parseCssColors = function (str) {
+            if (!str || typeof str !== 'string') return [];
+            return str.match(/#[0-9a-fA-F]{3,8}|rgba?\\([^)]+\\)/g) || [];
+          };
+          var isUsableThemeColor = function (token) {
+            if (!token) return false;
+            var lower = token.toLowerCase().trim();
+            if (lower === 'transparent' || lower === 'none') return false;
+            if (lower === '#000' || lower === '#000000' || lower === '#fff' || lower === '#ffffff') return false;
+            var rgb = lower.match(/^rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)(?:\\s*,\\s*([\\d.]+))?\\s*\\)$/);
+            if (rgb) {
+              var r = Number(rgb[1]), g = Number(rgb[2]), b = Number(rgb[3]);
+              var a = rgb[4] !== undefined ? Number(rgb[4]) : 1;
+              if (a <= 0.15) return false;
+              // Skip translucent black/white photo scrim overlays (e.g. rgba(0,0,0,0.45))
+              if (a < 0.78 && ((r < 35 && g < 35 && b < 35) || (r > 225 && g > 225 && b > 225))) return false;
+              if (r > 246 && g > 246 && b > 246) return false;
+              if (r < 10 && g < 10 && b < 10) return false;
+              return true;
+            }
+            return true;
+          };
+          var inspectComputedTheme = function (target) {
+            if (!target) return [];
+            var cs = window.getComputedStyle(target);
+            if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return [];
+            var bgImgColors = parseCssColors(cs.backgroundImage).filter(isUsableThemeColor);
+            if (bgImgColors.length >= 2) return [bgImgColors[0], bgImgColors[bgImgColors.length - 1]];
+            var pseudoElements = ['::before', '::after'];
+            for (var p = 0; p < pseudoElements.length; p++) {
+              var pseudoStyle = window.getComputedStyle(target, pseudoElements[p]);
+              if (pseudoStyle && pseudoStyle.content !== 'none' && pseudoStyle.content !== 'normal' &&
+                  pseudoStyle.display !== 'none' && pseudoStyle.opacity !== '0') {
+                var pseudoImgColors = parseCssColors(pseudoStyle.backgroundImage).filter(isUsableThemeColor);
+                if (pseudoImgColors.length >= 2) return [pseudoImgColors[0], pseudoImgColors[pseudoImgColors.length - 1]];
+                if (isUsableThemeColor(pseudoStyle.backgroundColor)) return [pseudoStyle.backgroundColor, pseudoStyle.backgroundColor];
+              }
+            }
+            if (bgImgColors.length === 1) return [bgImgColors[0], bgImgColors[0]];
+            if (isUsableThemeColor(cs.backgroundColor)) return [cs.backgroundColor, cs.backgroundColor];
+            return [];
+          };
+          var pickElementColors = function (nodes) {
+            var solidFallback = [];
+            if (!nodes || !nodes.length) return solidFallback;
+            for (var idx = 0; idx < nodes.length; idx++) {
+              var node = nodes[idx];
+              if (!node) continue;
+              if (node.getBoundingClientRect) {
+                var rect = node.getBoundingClientRect();
+                if (rect.width < 140 || rect.height < 50 || rect.bottom <= 0) continue;
+              }
+              var direct = inspectComputedTheme(node);
+              if (direct.length >= 2 && direct[0] !== direct[1]) return direct;
+              if (!solidFallback.length && direct.length) solidFallback = direct;
+              if (node.querySelectorAll) {
+                var innerBlocks = node.querySelectorAll('div, section, header, article');
+                for (var c = 0; c < innerBlocks.length; c++) {
+                  var inner = innerBlocks[c];
+                  if (inner.getBoundingClientRect) {
+                    var iRect = inner.getBoundingClientRect();
+                    if (iRect.width < 120 || iRect.height < 40 || iRect.bottom <= 0) continue;
+                  }
+                  var innerTheme = inspectComputedTheme(inner);
+                  if (innerTheme.length >= 2 && innerTheme[0] !== innerTheme[1]) return innerTheme;
+                  if (!solidFallback.length && innerTheme.length) solidFallback = innerTheme;
+                }
+              }
+            }
+            return solidFallback;
+          };
+          var detectedColors = [];
+          if (document.querySelectorAll) {
+            var heroSelectors = [
+              '[class*="Hero_section" i], [class*="hero_banner" i], [class*="heroBanner" i], [class*="hero-banner" i], [class*="hero_card" i], [class*="heroCard" i], [class*="homepageslide" i]',
+              'section[class*="hero" i], div[class*="hero" i], main > section:first-child',
+              'main > div:first-child'
+            ];
+            for (var group = 0; group < heroSelectors.length; group++) {
+              detectedColors = pickElementColors(document.querySelectorAll(heroSelectors[group]));
+              if (detectedColors.length) break;
+            }
+          }
+          if (!detectedColors.length && document.querySelector) {
+            var metaTheme = document.querySelector('meta[name="theme-color"]');
+            var metaContent = metaTheme && metaTheme.getAttribute && metaTheme.getAttribute('content');
+            if (isUsableThemeColor(metaContent)) detectedColors = [metaContent, metaContent];
+          }
+          if (detectedColors.length) {
+            var themeKey = (window.location && window.location.href ? window.location.href : '') + '|' + detectedColors.join(',');
+            if (window.__lastGuestHeroThemeKey !== themeKey) {
+              window.__lastGuestHeroThemeKey = themeKey;
+              window.ReactNativeWebView.postMessage(JSON.stringify({
+                type: 'guest-hero-banner-theme',
+                url: (window.location && window.location.href) || '',
+                colors: detectedColors
+              }));
+            }
+          }
+        }
+      } catch (_) {}
+  true;
+`;
 
 // Hide website chrome across conference templates while keeping section headings.
 // Reinstall the stylesheet when client-side navigation or hydration replaces it.
@@ -747,6 +860,7 @@ const bannerPageStylesScript = `
 
         }
       } catch (_) {}
+      ${bannerThemeDetectionScript}
     }
     var venueHeadingTargets = [];
     function enforceVenueHeadingWeight(useCachedTargets) {
@@ -881,6 +995,162 @@ const bannerPageStylesScript = `
  * Description: Guest hero carousel section.
  * Purpose: Preserves the current hero-banner UI and navigation behavior in an isolated component.
  */
+const DEFAULT_HERO_COLORS = ['#2C4DB9', '#7A22B8'];
+const HERO_THEME_STORAGE_KEY = 'GUEST_HERO_BANNER_THEMES_V5';
+const HERO_THEME_CACHE = {};
+
+const parseCssColorToRgb = value => {
+  const text = String(value || '').trim();
+  if (!text) return null;
+  const hexMatch = text.match(/^#([0-9a-fA-F]{3,8})$/);
+  if (hexMatch) {
+    const hex = hexMatch[1];
+    if (hex.length === 3 || hex.length === 4) {
+      return {
+        r: parseInt(hex[0] + hex[0], 16),
+        g: parseInt(hex[1] + hex[1], 16),
+        b: parseInt(hex[2] + hex[2], 16),
+      };
+    }
+    if (hex.length === 6 || hex.length === 8) {
+      const alpha = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
+      if (alpha <= 0.15) return null;
+      return {
+        r: Math.round(parseInt(hex.slice(0, 2), 16) * alpha + 255 * (1 - alpha)),
+        g: Math.round(parseInt(hex.slice(2, 4), 16) * alpha + 255 * (1 - alpha)),
+        b: Math.round(parseInt(hex.slice(4, 6), 16) * alpha + 255 * (1 - alpha)),
+      };
+    }
+    return null;
+  }
+  const rgbMatch = text.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
+  if (rgbMatch) {
+    const alpha = rgbMatch[4] !== undefined ? Number(rgbMatch[4]) : 1;
+    if (alpha <= 0.15) return null;
+    const rawR = Math.min(255, Math.max(0, Number(rgbMatch[1])));
+    const rawG = Math.min(255, Math.max(0, Number(rgbMatch[2])));
+    const rawB = Math.min(255, Math.max(0, Number(rgbMatch[3])));
+    if (alpha < 0.78 && ((rawR < 35 && rawG < 35 && rawB < 35) || (rawR > 225 && rawG > 225 && rawB > 225))) {
+      return null;
+    }
+    return {
+      r: Math.round(rawR * alpha + 255 * (1 - alpha)),
+      g: Math.round(rawG * alpha + 255 * (1 - alpha)),
+      b: Math.round(rawB * alpha + 255 * (1 - alpha)),
+    };
+  }
+  return null;
+};
+
+const rgbToHex = ({ r, g, b }) =>
+  `#${[r, g, b].map(c => Math.round(Math.min(255, Math.max(0, c))).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+
+const getColorLuminance = color => {
+  const rgb = parseCssColorToRgb(color);
+  if (!rgb) return 0;
+  return (0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b) / 255;
+};
+
+const isLightBannerGradient = colors => {
+  if (!Array.isArray(colors) || !colors.length) return false;
+  return colors.every(c => getColorLuminance(c) > 0.65);
+};
+
+const extractUsableHexColors = raw => {
+  if (!raw) return [];
+  const list = Array.isArray(raw)
+    ? raw
+    : String(raw).match(/#[0-9a-fA-F]{3,8}|rgba?\([^)]+\)/g) || [];
+  const result = [];
+  for (const token of list) {
+    const rgb = parseCssColorToRgb(token);
+    if (!rgb) continue;
+    const hex = rgbToHex(rgb);
+    result.push(hex);
+  }
+  return result;
+};
+
+const normalizeBannerGradientColors = input => {
+  const valid = extractUsableHexColors(input);
+  if (valid.length >= 2) return [valid[0], valid[valid.length - 1]];
+  if (valid.length === 1) return [valid[0], valid[0]];
+  return null;
+};
+
+const getBannerThemeKey = url => {
+  const slug = getConferenceSlug(url);
+  if (slug) return String(slug).toLowerCase();
+  return String(url || '').trim().toLowerCase().replace(/^https?:\/\//i, '').replace(/[?#].*$/, '');
+};
+
+const resolveBannerGradientColors = (item, bannerUrl, bannerThemes) => {
+  const key = getBannerThemeKey(bannerUrl);
+  // This hero uses artwork; its CSS background alone misses the screenshot palette.
+  // Keep the requested conference colors ahead of previously detected/cached themes.
+  const psychedelicsName = `${key} ${item?.title || ''} ${item?.course_title || ''} ${item?.name || ''} ${item?.banner_title || ''} ${item?.heading || ''} ${item?.html_content || ''}`;
+  if (/psychedelic|pcm\s*2027/i.test(psychedelicsName)) {
+    return ['#866AC3', '#5A4BB3', '#3B489F'];
+  }
+  const heartSummitName = `${key} ${item?.title || ''}`;
+  if (/heart[\s-]+transplant/i.test(heartSummitName) &&
+      /advanced[\s-]+heart[\s-]+failure/i.test(heartSummitName) &&
+      /\b2027\b/.test(heartSummitName)) {
+    return ['#004348', '#006366', '#00383D'];
+  }
+  const clinicalCardioName = `${key} ${item?.title || ''}`;
+  if (/american[\s-]+clinical[\s-]*cardio[\s-]+summit/i.test(clinicalCardioName) &&
+      /\b2027\b/.test(clinicalCardioName)) {
+    return ['#062269', '#172B75', '#674080'];
+  }
+  if (key && bannerThemes?.[key]?.length >= 2) {
+    return bannerThemes[key];
+  }
+  if (key && HERO_THEME_CACHE[key]?.length >= 2) {
+    return HERO_THEME_CACHE[key];
+  }
+
+  const directColors =
+    normalizeBannerGradientColors(item?.gradient_colors) ||
+    normalizeBannerGradientColors(item?.colors) ||
+    normalizeBannerGradientColors(item?.gradient) ||
+    normalizeBannerGradientColors(item?.background_colors) ||
+    normalizeBannerGradientColors(item?.bg_colors) ||
+    normalizeBannerGradientColors(item?.hero_colors) ||
+    normalizeBannerGradientColors(item?.card_colors) ||
+    normalizeBannerGradientColors(
+      [item?.primary_color, item?.secondary_color].filter(Boolean),
+    ) ||
+    normalizeBannerGradientColors(item?.background_color) ||
+    normalizeBannerGradientColors(item?.bg_color) ||
+    normalizeBannerGradientColors(item?.hero_color) ||
+    normalizeBannerGradientColors(item?.theme_color) ||
+    normalizeBannerGradientColors(item?.card_color) ||
+    normalizeBannerGradientColors(item?.accent_color) ||
+    normalizeBannerGradientColors(item?.color);
+  if (directColors) return directColors;
+
+  const html = String(item?.html_content || '');
+  if (html) {
+    const gradientMatch = html.match(/(?:linear|radial)-gradient\(((?:[^()]|\([^()]*\))*)\)/i);
+    const htmlGradient = gradientMatch ? normalizeBannerGradientColors(gradientMatch[1]) : null;
+    if (htmlGradient) return htmlGradient;
+
+    const styleBgMatch = html.match(/background(?:-color)?\s*:\s*([^;'"]+)/i);
+    const htmlBg = styleBgMatch ? normalizeBannerGradientColors(styleBgMatch[1]) : null;
+    if (htmlBg) return htmlBg;
+
+    if (/registermegento|textmogento|american_neurology/i.test(html)) {
+      return ['#6B21A8', '#BE185D'];
+    }
+    if (/orange-color|dark-orange-color|comprehensivesection_sale/i.test(html)) {
+      return ['#EA580C', '#9A3412'];
+    }
+  }
+
+  return DEFAULT_HERO_COLORS;
+};
+
 const GuestHeroCardBackground = ({ children, style, ...gradientProps }) => {
   if (Platform.OS !== 'ios') {
     return <LinearGradient {...gradientProps} style={style}>{children}</LinearGradient>;
@@ -909,6 +1179,33 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
   const [openingCheckout, setOpeningCheckout] = useState(false);
   const checkoutTransition = useRef(false);
   const [isScreenFocused, setIsScreenFocused] = useState(true);
+  const [bannerThemes, setBannerThemes] = useState(() => ({ ...HERO_THEME_CACHE }));
+  const [checkedThemeUrls, setCheckedThemeUrls] = useState({});
+  const [themeProbeReady, setThemeProbeReady] = useState(false);
+  useEffect(() => {
+    setThemeProbeReady(false);
+    if (bannerPage || isHomeLoading || !isScreenFocused) return;
+    // Let the home screen and modal transitions settle before loading a probe.
+    const timer = setTimeout(() => setThemeProbeReady(true), 750);
+    return () => clearTimeout(timer);
+  }, [bannerPage, isHomeLoading, isScreenFocused]);
+  const themeProbeUrl = useMemo(() => {
+    if (!themeProbeReady || isHomeLoading || bannerPage || !isScreenFocused) return null;
+    return (topBanners || []).map(item => {
+      const href = item.html_content?.match(/<a[^>]*href=["']([^"']+)["']/i)?.[1];
+      return getBannerUrl(href ? { url: href.replace(/&amp;/gi, '&') } : item);
+    }).find(url => /^https?:\/\//i.test(url || '') &&
+      !checkedThemeUrls[url] && !bannerThemes[getBannerThemeKey(url)]) || null;
+  }, [topBanners, isHomeLoading, bannerPage, isScreenFocused, checkedThemeUrls, bannerThemes, themeProbeReady]);
+
+  useEffect(() => {
+    if (!themeProbeUrl) return;
+    const timeout = setTimeout(() => {
+      setCheckedThemeUrls(previous => ({ ...previous, [themeProbeUrl]: true }));
+    }, 12000);
+    return () => clearTimeout(timeout);
+  }, [themeProbeUrl]);
+
   const carouselRef = useRef(null);
   const webViewRef = useRef(null);
   const currentWebUrl = useRef('');
@@ -932,6 +1229,31 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
     });
     return () => navigation.setOptions({ headerShown: false, headerTransparent: false, header: undefined });
   }, [Boolean(bannerPage), navigation, windowHeight]);
+
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(HERO_THEME_STORAGE_KEY)
+      .then(raw => {
+        if (!active || !raw) return;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return;
+        let updated = false;
+        Object.entries(parsed).forEach(([key, value]) => {
+          const normalized = normalizeBannerGradientColors(value);
+          if (key && normalized && !HERO_THEME_CACHE[key]) {
+            HERO_THEME_CACHE[key] = normalized;
+            updated = true;
+          }
+        });
+        if (updated) {
+          setBannerThemes({ ...HERO_THEME_CACHE });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!navigation?.addListener) return;
@@ -1120,6 +1442,51 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
 
   return (
     <>
+      {themeProbeUrl && (
+        <View pointerEvents="none" accessible={false} accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={{ position: 'absolute', width, height: 1, opacity: 0, overflow: 'hidden' }}>
+          <WebView
+            key={themeProbeUrl}
+            source={{ uri: themeProbeUrl }}
+            style={{ width, height: 600 }}
+            javaScriptEnabled
+            domStorageEnabled
+            mixedContentMode="always"
+            muted
+            mediaPlaybackRequiresUserAction
+            injectedJavaScript={`
+              (function () {
+                function detectTheme() { ${bannerThemeDetectionScript} }
+                // Wait for client hydration/styles before accepting a theme.
+                setTimeout(detectTheme, 1200);
+                setTimeout(detectTheme, 2800);
+                setTimeout(detectTheme, 5500);
+              })(); true;
+            `}
+            onMessage={event => {
+              try {
+                const message = JSON.parse(event.nativeEvent.data);
+                if (message.type !== 'guest-hero-banner-theme') return;
+                const colors = normalizeBannerGradientColors(message.colors);
+                if (!colors) return;
+                const keys = [
+                  getBannerThemeKey(themeProbeUrl),
+                  getBannerThemeKey(message.url),
+                ].filter(Boolean);
+                keys.forEach(k => {
+                  HERO_THEME_CACHE[k] = colors;
+                });
+                setBannerThemes({ ...HERO_THEME_CACHE });
+                AsyncStorage.setItem(HERO_THEME_STORAGE_KEY, JSON.stringify(HERO_THEME_CACHE)).catch(() => {});
+                setCheckedThemeUrls(previous => ({ ...previous, [themeProbeUrl]: true }));
+              } catch (_) {}
+            }}
+            onError={() => setCheckedThemeUrls(previous => ({ ...previous, [themeProbeUrl]: true }))}
+            onHttpError={() => setCheckedThemeUrls(previous => ({ ...previous, [themeProbeUrl]: true }))}
+          />
+        </View>
+      )}
       {bannerPage && <Modal key={bannerPage.sessionId} visible={Boolean(bannerPage && isScreenFocused)} animationType="none" onRequestClose={handleWebBack}>
         <SafeAreaProvider>
           <SafeAreaView style={localStyles.webScreen}>
@@ -1175,7 +1542,35 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
                       }
                       return;
                     }
-                  } catch (_) {}
+                    if (message.type === 'guest-hero-banner-theme') {
+                      const normalized = normalizeBannerGradientColors(message.colors);
+                      if (normalized) {
+                        // Navigation to another conference must not recolor the original card.
+                        const keys = !webCanGoBack.current
+                          ? [
+                              getBannerThemeKey(message.url),
+                              getBannerThemeKey(bannerPage?.url),
+                            ].filter(Boolean)
+                          : [getBannerThemeKey(message.url)].filter(Boolean);
+                        let changed = false;
+                        keys.forEach(k => {
+                          const existing = HERO_THEME_CACHE[k];
+                          if (JSON.stringify(existing) !== JSON.stringify(normalized)) {
+                            HERO_THEME_CACHE[k] = normalized;
+                            changed = true;
+                          }
+                        });
+                        if (changed) {
+                          setBannerThemes({ ...HERO_THEME_CACHE });
+                          AsyncStorage.setItem(
+                            HERO_THEME_STORAGE_KEY,
+                            JSON.stringify(HERO_THEME_CACHE),
+                          ).catch(() => {});
+                        }
+                      }
+                      return;
+                    }
+                  } catch (_) { }
                   return checkout.onMessage(event);
                 }}
                 originWhitelist={['*']}
@@ -1303,6 +1698,7 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
               ref={carouselRef}
               layout="default"
               data={topBanners}
+              extraData={bannerThemes}
               onSnapToItem={index => setActiveBannerIndex(index)}
               sliderWidth={width}
               itemWidth={slideWidth}
@@ -1404,6 +1800,16 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
                   }
                 };
 
+                const heroColors = resolveBannerGradientColors(
+                  item,
+                  stateWebcastUrl,
+                  bannerThemes,
+                );
+                const isLightHeroBg = isLightBannerGradient(heroColors);
+                const heroTextColor = isLightHeroBg ? '#0F172A' : '#FFFFFF';
+                const heroKickerColor = isLightHeroBg ? '#475569' : '#E0E7FF';
+                const heroMetaColor = isLightHeroBg ? '#334155' : '#FFFFFF';
+
                 return (
                   <View style={{ width: slideWidth, alignItems: 'center', justifyContent: 'center' }}>
                     <TouchableOpacity
@@ -1414,27 +1820,31 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
                       style={{ borderRadius: 16, overflow: 'hidden' }}
                     >
                       <GuestHeroCardBackground
-                        colors={['#2C4DB9', '#7A22B8']}
+                        colors={heroColors}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
-                        style={[styles.hero, { width: cardWidth, height: cardHeight, borderRadius: 16 }]}
+                        style={[
+                          styles.hero,
+                          { width: cardWidth, height: cardHeight, borderRadius: 16 },
+                          isLightHeroBg && { borderWidth: 1, borderColor: '#E2E8F0' },
+                        ]}
                       >
                         <View>
-                          <Text style={styles.heroKicker}>{displayKicker}</Text>
-                          <Text numberOfLines={2} style={styles.heroTitle}>{displayTitle}</Text>
+                          <Text numberOfLines={2} style={[styles.heroTitle, { color: heroTextColor }]}>{displayTitle}</Text>
+                          {displayKicker ? <Text style={[styles.heroKicker, { color: heroKickerColor }]}>{displayKicker}</Text> : null}
                         </View>
                         <View style={styles.heroBottomRow}>
                           <View style={styles.heroMeta}>
                             {displayDate ? (
                               <View style={styles.heroMetaRow}>
-                                <Icon name="access-time" size={18} color="#FFFFFF" />
-                                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.heroMetaText}>{displayDate}</Text>
+                                <Icon name="access-time" size={18} color={heroMetaColor} />
+                                <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.heroMetaText, { color: heroMetaColor }]}>{displayDate}</Text>
                               </View>
                             ) : null}
                             {displayCredits ? (
                               <View style={styles.heroMetaRow}>
-                                <Image source={Imagepath.CreditValut} style={styles.heroCreditIcon} resizeMode="contain" />
-                                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.heroMetaText}>
+                                <Image source={Imagepath.CreditValut} style={[styles.heroCreditIcon, { tintColor: heroMetaColor }]} resizeMode="contain" />
+                                <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.heroMetaText, { color: heroMetaColor }]}>
                                   {displayCredits} Credits
                                 </Text>
                               </View>
@@ -1442,16 +1852,16 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
                             {displayLocation ? (
                               <View style={styles.heroLocationRow}>
                                 <View style={styles.heroLocationTextWrap}>
-                                  <Icon name="location-on" size={18} color="#FFFFFF" />
-                                  <Text numberOfLines={1} ellipsizeMode="tail" style={styles.heroMetaText}>{displayLocation}</Text>
+                                  <Icon name="location-on" size={18} color={heroMetaColor} />
+                                  <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.heroMetaText, { color: heroMetaColor }]}>{displayLocation}</Text>
                                 </View>
-                                <View style={styles.heroRegisterButton}>
-                                  <Text numberOfLines={1} style={styles.heroButtonText}>REGISTER NOW</Text>
+                                <View style={[styles.heroRegisterButton, isLightHeroBg && { borderColor: '#2C4DB9', backgroundColor: '#2C4DB9' }]}>
+                                  <Text numberOfLines={1} style={styles.heroButtonText}>Register</Text>
                                 </View>
                               </View>
                             ) : (
-                              <View style={styles.heroButton}>
-                                <Text style={styles.heroButtonText}>REGISTER NOW</Text>
+                              <View style={[styles.heroButton, isLightHeroBg && { borderColor: '#2C4DB9', backgroundColor: '#2C4DB9' }]}>
+                                <Text style={styles.heroButtonText}>Register</Text>
                               </View>
                             )}
                           </View>

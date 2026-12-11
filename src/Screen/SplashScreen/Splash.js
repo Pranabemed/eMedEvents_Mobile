@@ -322,51 +322,6 @@ const handleNavigation = async () => {
         }
 
         if (nonUsaFlowState?.isNonUsa && !currentToken) {
-          const draft = nonUsaFlowState?.signupDraft || {};
-          const nonUsaEmail = draft?.email || nonUsaFlowState?.email || '';
-          const nonUsaProfessionDone = nonUsaFlowState?.professionCompleted === true;
-          const nonUsaEmailVerified = nonUsaFlowState?.emailVerified === true;
-
-          if (!nonUsaProfessionDone) {
-            if (!hasNavigatedRef.current) {
-              hasNavigatedRef.current = true;
-              props.navigation.dispatch(
-                CommonActions.reset({
-                  index: 0,
-                  routes: [{ name: 'AllSpecial', params: { Alldata: { ...draft, isNonUsaUser: true } } }],
-                })
-              );
-            }
-            return;
-          }
-
-          if (!nonUsaEmailVerified) {
-            if (!hasNavigatedRef.current) {
-              hasNavigatedRef.current = true;
-              props.navigation.dispatch(
-                CommonActions.reset({
-                  index: 0,
-                  routes: [{
-                    name: 'VerifyOTPEmail',
-                    params: {
-                      nonUsaUser: true,
-                      newMail: nonUsaEmail,
-                      NewEmail: {
-                        email: nonUsaEmail,
-                        returnDat: draft,
-                      },
-                      verifyemail: {
-                        verifyemail: draft,
-                        isNonUsaUser: true,
-                      },
-                    },
-                  }],
-                })
-              );
-            }
-            return;
-          }
-
           if (!hasNavigatedRef.current) {
             hasNavigatedRef.current = true;
             props.navigation.dispatch(
@@ -771,67 +726,19 @@ const licHandl = (profFromDashboard) => {
       if (!hasAuthToken) {
         return;
       }
-      if (isNonUsaStateLicenseFlowCompleted) {
-        if (!hasNavigatedRef.current) {
-          hasNavigatedRef.current = true;
-          props.navigation.dispatch(
-            CommonActions.reset({
-              index: 0,
-              routes: [{ name: 'TabNav' }],
-            })
-          );
-        }
-        return;
-      }
-      const isGuestNonUsaWithToken = (guestRegistrationFlowActive || guestHomeGateActive) && hasAuthToken;
-      if (isGuestNonUsaWithToken) {
-        if (!hasNavigatedRef.current) {
-          hasNavigatedRef.current = true;
-          props.navigation.dispatch(
-            CommonActions.reset({
-              index: 0,
-              routes: [{ name: 'TabNav' }],
-            })
-          );
-        }
-      } else if (!isVerified) {
-        if (!hasNavigatedRef.current) {
-          hasNavigatedRef.current = true;
-          props.navigation.dispatch(
-            CommonActions.reset({
-              index: 0,
-              routes: [{
-                name: "VerifyOTPEmail",
-                params: {
-                  nonUsaUser: true,
-                  newMail: email || loginResponse?.email || nonUsaState?.email || professionState?.email,
-                  NewEmail: {
-                    email: email || loginResponse?.email || nonUsaState?.email || professionState?.email,
-                  },
-                  verifyemail: {
-                    verifyemail: verifyData,
-                    isNonUsaUser: true,
-                  },
-                }
-              }]
-            })
-          );
-        }
-      } else {
-        if (!hasNavigatedRef.current) {
-          hasNavigatedRef.current = true;
-          props.navigation.dispatch(
-            CommonActions.reset({
-              index: 0,
-              routes: [{ name: 'TabNav' }],
-            })
-          );
-        }
+      if (!hasNavigatedRef.current) {
+        hasNavigatedRef.current = true;
+        props.navigation.dispatch(
+          CommonActions.reset({
+            index: 0,
+            routes: [{ name: 'TabNav' }],
+          })
+        );
       }
       return;
     }
 
-    if (allProfTake && bothVerified) {
+    if (allProfTake) {
       if (!licensureStatesCheckComplete) return;
       hasNavigatedRef.current = true;
       props.navigation.dispatch(
@@ -897,86 +804,35 @@ const licHandl = (profFromDashboard) => {
     }
 
     if (allProfTake) {
-      if (bothVerified) {
-        if (isValidDashboard) {
-          setGtprof(true);
-          hasNavigatedRef.current = true;
-          props.navigation.dispatch(
-            CommonActions.reset({ index: 0, routes: [{ name: "TabNav" }] })
-          );
-        } else {
-          hasNavigatedRef.current = true;
-          props.navigation.dispatch(
-            CommonActions.reset({
-              index: 0,
-              routes: [{
-                name: handleVerify ? "CreateStateInfor" : fulldashbaord == 0 ? "TabNav" : "Onboard",
-                params: handleVerify ? {
-                  dataVerify: {
-                    dataVerify: "Nodasta",
-                    allDat: loginResponse?.user
-                  }
-                } : undefined
-              }]
-            })
-          );
-        }
-      } else if (bothVerified) {
-        setGtprof(false);
+      if (isValidDashboard) {
+        setGtprof(true);
         hasNavigatedRef.current = true;
         props.navigation.dispatch(
           CommonActions.reset({ index: 0, routes: [{ name: "TabNav" }] })
         );
       } else {
-        navigateToVerification();
+        hasNavigatedRef.current = true;
+        props.navigation.dispatch(
+          CommonActions.reset({
+            index: 0,
+            routes: [{
+              name: fulldashbaord == 0 ? "TabNav" : "CreateStateInfor",
+              params: fulldashbaord == 0 ? undefined : {
+                dataVerify: {
+                  dataVerify: "Nodasta",
+                  allDat: loginResponse?.user
+                }
+              }
+            }]
+          })
+        );
       }
     } else {
-      if (bothVerified) {
-        setGtprof(false);
-        hasNavigatedRef.current = true;
-        props.navigation.dispatch(
-          CommonActions.reset({ index: 0, routes: [{ name: "TabNav" }] })
-        );
-      } else {
-        navigateToVerification();
-      }
-    }
-
-        /**
- * Navigate to verification utility.
- * @returns {void}
- *
- * @remarks Does not return a value.
- */
-function navigateToVerification() {
-      if (!isVerified) {
-        hasNavigatedRef.current = true;
-        props.navigation.dispatch(
-          CommonActions.reset({
-            index: 0,
-            routes: [{
-              name: "VerifyOTPEmail",
-              params: { newMail: email }
-            }]
-          })
-        );
-      } else if (noPhoneDt) {
-        hasNavigatedRef.current = true;
-        props.navigation.dispatch(
-          CommonActions.reset({ index: 0, routes: [{ name: isNonUsa ? "TabNav" : "AddMobile" }] })
-        );
-      } else if (!isPhoneVerified) {
-        hasNavigatedRef.current = true;
-        props.navigation.dispatch(
-          CommonActions.reset({
-            index: 0,
-            routes: [{
-              name: "SplashMobile",
-              params: { newPh: AuthReducer?.verifyResponse?.phone || phone }
-            }]
-          })
-        );
-      }
+      setGtprof(false);
+      hasNavigatedRef.current = true;
+      props.navigation.dispatch(
+        CommonActions.reset({ index: 0, routes: [{ name: "TabNav" }] })
+      );
     }
   }, [
     emaiV,

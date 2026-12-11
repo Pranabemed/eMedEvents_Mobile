@@ -433,6 +433,10 @@ axiosInstance.interceptors.response.use(
     const response = error?.response;
     const config = error?.config;
 
+    if (response?.status === 401 && typeof response?.data?.result === 'string') {
+      return response;
+    }
+
     if (response?.status === 401 && config) {
       const retriedWithBasicAuth = await retryWithFreshBasicAuth(config);
       if (retriedWithBasicAuth) {
