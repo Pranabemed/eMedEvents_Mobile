@@ -9,6 +9,8 @@
  */
 
 import { useDispatch, useSelector } from 'react-redux';
+import { getProfileDeepLink } from '../../../../Navigator/profileDeepLink';
+import { getCmeWebLink } from '../../../../Navigator/cmeWebLink';
 import { webcastDeatilsRequest } from '../../../../Redux/Reducers/WebcastReducer';
 import { CONFERENCE_CHECKOUT_API_BASE, getConferenceSlug } from '../../../../Utils/Helpers/ConferenceCheckoutApi';
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -1406,27 +1408,41 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
   }, [matchedTitle, bannerPage?.title]);
 
   useEffect(() => {
-    if (!deepLinkUrl || !deepLinkSlug) {
+    if (!deepLinkUrl) {
       handledDeepLinkRef.current = null;
       return;
     }
     if (handledDeepLinkRef.current === deepLinkUrl) return;
     handledDeepLinkRef.current = deepLinkUrl;
 
+    const targetUrl = /^https?:\/\//i.test(deepLinkUrl)
+      ? deepLinkUrl
+      : `https://www.emedevents.com/${deepLinkUrl.replace(/^emedevents:\/\//i, '').replace(/^\/+/, '')}`;
+    const resolvedTargetUrl = getCmeWebLink(targetUrl);
+    if (!resolvedTargetUrl) {
+      setBannerPage(null);
+      navigation?.setParams?.({ deepLinkUrl: null, url: null });
+      const profileParams = getProfileDeepLink(targetUrl);
+      if (profileParams) {
+        navigation?.navigate('SpeakerProfile', profileParams);
+      } else if (deepLinkSlug) {
+        navigation?.navigate('Statewebcast', {
+          webCastURL: { webCastURL: deepLinkSlug, shareUrl: targetUrl, Realback: 'guest' },
+        });
+      }
+      return;
+    }
+
     checkout.cancel();
-    dispatch({
-      ...webcastDeatilsRequest({ conference_url: deepLinkSlug }),
-      meta: { checkoutApiBase: CONFERENCE_CHECKOUT_API_BASE },
-    });
+    if (deepLinkSlug) {
+      dispatch({
+        ...webcastDeatilsRequest({ conference_url: deepLinkSlug }),
+        meta: { checkoutApiBase: CONFERENCE_CHECKOUT_API_BASE },
+      });
+    }
     setOpeningCheckout(false);
     webCanGoBack.current = false;
 
-    let targetUrl = matchedBanner ? getBannerUrl(matchedBanner) : deepLinkUrl;
-    if (targetUrl && !/^https?:\/\//i.test(targetUrl)) {
-      targetUrl = `https://www.emedevents.com/${targetUrl.replace(/^\/+/, '')}`;
-    }
-
-    const resolvedTargetUrl = targetUrl || deepLinkUrl;
     currentWebUrl.current = resolvedTargetUrl;
     const displayTitle = matchedTitle || deepLinkTitle || formattedSlugTitle || 'eMedEvents';
     setBannerPage({
@@ -1434,7 +1450,7 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
       title: displayTitle,
       sessionId: ++webViewSession.current,
     });
-  }, [deepLinkUrl, deepLinkSlug, matchedTitle, formattedSlugTitle, checkout, dispatch]);
+  }, [deepLinkUrl, deepLinkSlug, deepLinkTitle, matchedTitle, formattedSlugTitle, checkout, dispatch, navigation]);
 
   const sideMargin = normalize(16);
   const cardGap = normalize(12);

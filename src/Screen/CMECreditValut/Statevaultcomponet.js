@@ -6,7 +6,7 @@ import { View, Text, TouchableOpacity, Linking, ActivityIndicator, Animated, Eas
 import React, { useEffect, useRef, useState } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Colorpath from '../../Themes/Colorpath';
-import { dismissExpiredLicenseAlert, useExpiredLicenseAlertDismissed } from '../../Utils/Helpers/expiredLicenseAlertSession';
+import { getExpiredLicenseAlertKey, dismissExpiredLicenseAlert, useExpiredLicenseAlertDismissed } from '../../Utils/Helpers/expiredLicenseAlertSession';
 import CustomTextField from '../../Components/CustomTextfiled';
 import normalize from '../../Utils/Helpers/Dimen';
 import Buttons from '../../Components/Button';
@@ -31,7 +31,11 @@ import { isNonUsaAccount, readNonUsaFlowState } from '../../Utils/Helpers/nonUsa
  * @returns {JSX.Element}
  */
 const Statevaultcomponet = ({ modalshow, setModalShow, renewalCheck, vaultState, renewalvault, cmemodal, setCmemodal, setCertificatedata, certificatedata, setBoardname, expirelicno, gencredit, gentopiccredit, mantopiccredit, mancredit, totalCredit, licesense, boardname, isfocused, loadingStatewise, setLoadingStatewise, loadingCreditwise, setLoadingCreditwise, setCreditwise, expireDatecredit, countdownMessagecredit, stateid, navigation, statewise, searchtexttopic, searchTopicName, clisttopic, setStatepick, styles, statepick, setStateid, setStatewise, creditwise, stateCourseRequest, dispatch, hideCertificateAction }) => {
-    const expiredAlertDismissed = useExpiredLicenseAlertDismissed();
+    const expiredAlertKey = getExpiredLicenseAlertKey({
+        state_id: creditwise?.state_id ?? stateid,
+        license_number: creditwise?.license_number,
+    });
+    const expiredAlertDismissed = useExpiredLicenseAlertDismissed(expiredAlertKey);
     const renewalUrl = typeof renewalvault === 'string' ? renewalvault.trim() : '';
     const hasValidRenewalUrl = /^https?:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d{1,5})?(?:[/?#][^\s]*)?$/i.test(renewalUrl);
     const AuthReducer = useSelector(state => state.AuthReducer);
@@ -543,7 +547,7 @@ const cleanNumber = (value) => {
                     accessibilityRole="button"
                     accessibilityLabel="Close expired state license alert"
                     onPress={() => {
-                        dismissExpiredLicenseAlert();
+                        dismissExpiredLicenseAlert(expiredAlertKey);
                         setModalShow(false);
                     }}
                     hitSlop={10}

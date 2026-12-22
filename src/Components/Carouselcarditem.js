@@ -5,7 +5,7 @@
 import { View, Text, StyleSheet, Dimensions, Platform, Linking, Alert, Image, Pressable, InteractionManager } from 'react-native'
 import React, { useCallback, useContext, useEffect, useMemo, useState, useRef } from 'react'
 import Colorpath from '../Themes/Colorpath';
-import { dismissExpiredLicenseAlert, useExpiredLicenseAlertDismissed } from '../Utils/Helpers/expiredLicenseAlertSession';
+import { getExpiredLicenseAlertKey, dismissExpiredLicenseAlert, useExpiredLicenseAlertDismissed } from '../Utils/Helpers/expiredLicenseAlertSession';
 import Fonts from '../Themes/Fonts';
 import normalize from '../Utils/Helpers/Dimen';
 import moment from 'moment';
@@ -41,8 +41,9 @@ let status = "";
  * @param {*} props.index - Nested property value.
  * @returns {JSX.Element}
  */
-const Carouselcarditem = ({ setStateCount, fetcheddt, item, navigation, renewal, val, index, allProfTake: resolvedAllProfTake, onCloseExpiredModal }) => {
-    const expiredAlertDismissed = useExpiredLicenseAlertDismissed();
+const Carouselcarditem = ({ setStateCount, fetcheddt, item, navigation, renewal, val, index, allProfTake: resolvedAllProfTake }) => {
+    const expiredAlertKey = getExpiredLicenseAlertKey(item);
+    const expiredAlertDismissed = useExpiredLicenseAlertDismissed(expiredAlertKey);
     const renewalUrl = typeof renewal === 'string' ? renewal.trim() : '';
     const hasValidRenewalUrl = /^https?:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d{1,5})?(?:[/?#][^\s]*)?$/i.test(renewalUrl);
     const {
@@ -548,9 +549,8 @@ const handleOpenRenewalLink = (renewallink) => {
                             accessibilityRole="button"
                             accessibilityLabel="Close expired state license alert"
                             onPress={() => {
-                                dismissExpiredLicenseAlert();
+                                dismissExpiredLicenseAlert(expiredAlertKey);
                                 setDashMod(false);
-                                onCloseExpiredModal?.();
                             }}
                             hitSlop={10}
                             style={{ position: "absolute", top: normalize(8), right: normalize(8), zIndex: 1 }}

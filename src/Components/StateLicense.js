@@ -1021,11 +1021,6 @@ const renderAddLicenseCard = () => (
                                             item={item}
                                             stateid={stateid}
                                             navigation={navigation}
-                                            onCloseExpiredModal={() => {
-                                                if (effectiveFulldashbaord?.length > 1 && index < effectiveFulldashbaord.length - 1) {
-                                                    carouselRef.current?.snapToItem(index + 1);
-                                                }
-                                            }}
                                         />
                                     </Pressable>
                                 )}

@@ -78,7 +78,7 @@ const StatewebcastOverview = memo(({ width, source, previewText, hasTable, toggl
         const slug = urlParts[urlParts.length - 1] || normalizedHref;
 
         const isSpeaker = cleanedHref.includes('/speaker/') || cleanedHref.includes('speaker-profile');
-        const isOrganizer = cleanedHref.includes('/organizer/') || cleanedHref.includes('/organiser/');
+        const isOrganizer = cleanedHref.includes('/organizer/') || cleanedHref.includes('/organiser/') || cleanedHref.includes('/organizer-profile/');
         const isBlogArticle = cleanedHref.includes('/blogs/medblogpage/') || cleanedHref.includes('/blog/');
 
         if (isBlogArticle) {

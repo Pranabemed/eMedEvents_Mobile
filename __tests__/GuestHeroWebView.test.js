@@ -230,7 +230,7 @@ test('opens deep link conference directly in GuestHeroSection with matching bann
   expect(navigation.navigate).not.toHaveBeenCalled();
 });
 
-test('generic cme deep link maps to GuestHeroSection without auto-opening conference modal', () => {
+test('generic CME deep link opens the CME landing page even when banners are loaded', () => {
   const navigation = {navigate: jest.fn()};
   const banners = [{title: 'Conference', banner_url: 'https://example.com/conference'}];
 
@@ -243,8 +243,8 @@ test('generic cme deep link maps to GuestHeroSection without auto-opening confer
     />
   );
 
-  expect(screen.UNSAFE_queryByType('WebView')).toBeNull();
-  expect(screen.getByText('Register')).toBeTruthy();
+  expect(screen.UNSAFE_getByType('WebView').props.source.uri).toBe('https://www.emedevents.com/cme');
+  expect(navigation.navigate).not.toHaveBeenCalled();
 });
 
 test('whole hero card is clickable and opens the conference', () => {
@@ -418,21 +418,39 @@ test('normalizes relative deepLinkUrl to full HTTPS URL to prevent net::ERR_ACCE
   expect(web.props.source.uri).toBe('https://www.emedevents.com/cme/psychedelics-in-clinical-medicine-2027');
 });
 
-test('opens hybrid web conferences like American Academy of Neurology 2027 with full HTTPS URL and deepLinkTitle', () => {
+test.each([
+  'https://www.emedevents.com/c/medical-conferences-2027/psychedelics-summit-for-first-responders-and-frontline-clinicians',
+  'https://www.emedevents.com/c/medical-conferences-2027/pharmacology-cme-cruise-2027-to-the-bahamas-odyssey-of-the-seas',
+  'medical-hybrid-events-2027/american-academy-of-neurology-aan-2027-annual-meeting-23',
+])('routes non-CME deep links to native details: %s', url => {
+  const navigation = {navigate: jest.fn(), setParams: jest.fn()};
+  const screen = render(<GuestHeroSection topBanners={[]} navigation={navigation} width={390} deepLinkUrl={url} />);
+  expect(screen.UNSAFE_queryByType('WebView')).toBeNull();
+  expect(navigation.navigate).toHaveBeenCalledWith('Statewebcast', {
+    webCastURL: {
+      webCastURL: url.split('/').pop(),
+      shareUrl: url.startsWith('https://') ? url : `https://www.emedevents.com/${url}`,
+      Realback: 'guest',
+    },
+  });
+  expect(navigation.setParams).toHaveBeenCalledWith({deepLinkUrl: null, url: null});
+});
+
+test('opens the exact CME landing URL without requesting a conference named cme', () => {
   const navigation = {navigate: jest.fn()};
-  const banners = [];
-  const screen = render(
-    <GuestHeroSection
-      topBanners={banners}
-      navigation={navigation}
-      width={390}
-      deepLinkUrl="medical-hybrid-events-2027/american-academy-of-neurology-aan-2027-annual-meeting-23"
-      deepLinkTitle="American Academy of Neurology (AAN) 2027 Annual Meeting"
-    />
-  );
-  const web = screen.UNSAFE_getByType('WebView');
-  expect(web.props.source.uri).toBe('https://www.emedevents.com/medical-hybrid-events-2027/american-academy-of-neurology-aan-2027-annual-meeting-23');
-  expect(screen.getByText('American Academy of Neurology (AAN) 2027 Annual Meeting')).toBeTruthy();
+  const screen = render(<GuestHeroSection topBanners={[]} navigation={navigation} width={390} deepLinkUrl="https://www.emedevents.com/cme/" />);
+  expect(screen.UNSAFE_getByType('WebView').props.source.uri).toBe('https://www.emedevents.com/cme/');
+  expect(mockDispatch).not.toHaveBeenCalled();
+  expect(navigation.navigate).not.toHaveBeenCalled();
+});
+
+test('keeps the CME URL even when a banner with the same slug uses a native conference URL', () => {
+  const screen = render(<GuestHeroSection
+    topBanners={[{title: 'Same conference', banner_url: 'https://www.emedevents.com/c/medical-conferences-2027/same-conference'}]}
+    navigation={{navigate: jest.fn()}} width={390}
+    deepLinkUrl="https://www.emedevents.com/cme/same-conference?RefID=123"
+  />);
+  expect(screen.UNSAFE_getByType('WebView').props.source.uri).toBe('https://www.emedevents.com/cme/same-conference?RefID=123');
 });
 
 test('Past Conference label cannot hide a container containing the conference title', () => {
@@ -864,4 +882,18 @@ test('uses Psychedelics in Clinical Medicine 2027 (#PCM2027) conference palette 
   );
   const gradients = screen.UNSAFE_getAllByType('Gradient');
   expect(gradients[0].props.colors).toEqual(['#866AC3', '#5A4BB3', '#3B489F']);
+});
+
+test.each([
+  ['speaker-profile', 'jason-l-siegel', 'speaker'],
+  ['organizer-profile', 'psychedelic-psychotherapy-forum', 'organ'],
+])('routes a %s handoff to the native profile instead of conference details', (path, slug, type) => {
+  const navigation = {navigate: jest.fn(), setParams: jest.fn()};
+  const screen = render(<GuestHeroSection topBanners={[]} navigation={navigation} width={390}
+    deepLinkUrl={`https://www.emedevents.com/${path}/${slug}`} />);
+  expect(screen.UNSAFE_queryByType('WebView')).toBeNull();
+  expect(navigation.navigate).toHaveBeenCalledTimes(1);
+  expect(navigation.navigate).toHaveBeenCalledWith('SpeakerProfile', {
+    fullUrl: {fullUrl: slug, speaks: type, showtext: type, textHo: 'fs'},
+  });
 });

@@ -44,8 +44,8 @@ import ImagePDF from '../Screen/CMECreditValut/ImagePDF';
 import CertficateHandle from '../Screen/CMECreditValut/FileCheck';
 import Statewebcast from '../Screen/DetailsPageWebcast/Statewebcast';
 import ExternalWebView from '../Screen/GlobalSupport/ExternalWebView';
-import {isCmeWebLink} from '../Screen/GlobalSupport/hooks/useConferenceCheckout';
-import {getCmeWebLink, getConferenceWebLink} from './cmeWebLink';
+import {getCmeWebLink} from './cmeWebLink';
+import {getProfileDeepLink} from './profileDeepLink';
 import StateDataComponent from '../Components/StateDataComponent';
 import Payment from '../Screen/DetailsPageWebcast/Payment';
 import Checkout from '../Screen/DetailsPageWebcast/Checkout';
@@ -407,8 +407,9 @@ const StackNav = props => {
 
 
   const resetToSplashScreen = useCallback(() => {
-    // A background/foreground transition must not discard an unfinished form.
-    if (['Login', 'SignUp', 'ExternalWebView'].includes(getCurrentRoute())) return;
+    // A foreground check can finish after a public profile deep link opens.
+    // Keep that destination instead of replacing it with guest onboarding.
+    if (['Login', 'SignUp', 'ExternalWebView', 'SpeakerProfile'].includes(getCurrentRoute())) return;
     navigationRef.dispatch(
       CommonActions.reset({
         index: 0,
@@ -585,7 +586,7 @@ const StackNav = props => {
     }
 
     // Step 1: Unwrap tracking redirects
-    let resolvedUrl = extractNestedTargetUrl(incomingUrl);
+    let resolvedUrl = extractNestedTargetUrl(incomingUrl.replace(/^emedevents:\/\//i, 'https://www.emedevents.com/'));
 
     // Step 2: Clean tracking garbage
     resolvedUrl = cleanTrackingParams(resolvedUrl);
@@ -861,9 +862,7 @@ const StackNav = props => {
       }
     }
 
-    const conferenceWebUrl = isCmeWebLink(resolvedUrl)
-      ? resolvedUrl
-      : getConferenceWebLink(resolvedUrl);
+    const conferenceWebUrl = getCmeWebLink(resolvedUrl);
     if (conferenceWebUrl) {
       if (!isNavigationReady) {
         setPendingDeepLink({url: conferenceWebUrl});
@@ -903,6 +902,23 @@ const StackNav = props => {
       AuthReducer?.againloginsiginResponse?.token ||
       AuthReducer?.signupResponse?.token ||
       AuthReducer?.verifymobileResponse?.token;
+
+    const profileParams = getProfileDeepLink(resolvedUrl);
+    if (profileParams) {
+      if (!isNavigationReady) {
+        setPendingDeepLink({url: resolvedUrl});
+        return;
+      }
+      navigationRef.current?.dispatch(CommonActions.reset({
+        index: 1,
+        routes: [
+          {name: token ? 'TabNav' : 'GuestUser'},
+          {name: 'SpeakerProfile', params: profileParams},
+        ],
+      }));
+      AsyncStorage.removeItem(DEEPLINK_BOOTSTRAP_KEY).catch(() => {});
+      return;
+    }
 
     // Parse host to check if it is eMedEvents
     let isEmedHost = false;
@@ -1143,7 +1159,7 @@ const StackNav = props => {
   }, [AuthReducer?.status, AuthReducer?.dircetloginResponse, AuthReducer?.directloginResponse, dispatch, handleDeepLink, normalizeDirectLoginRedirectUrl]);
 
   useEffect(() => {
-    if (isNavigationReady && pendingDeepLink && (isAuthReady || getCmeWebLink(pendingDeepLink.url) || getConferenceWebLink(pendingDeepLink.url))) {
+    if (isNavigationReady && pendingDeepLink && (isAuthReady || getCmeWebLink(pendingDeepLink.url))) {
       console.log('Context ready, processing pending deep link:', pendingDeepLink);
       lastProcessedUrl.current = null;
       handleDeepLink(pendingDeepLink.url || pendingDeepLink.slug);
@@ -1211,8 +1227,8 @@ const StackNav = props => {
   }, [isNavigationReady, isAuthReady, handleDeepLink]);
 
   const linking = {
-    // CME and conference web links are owned by handleDeepLink, including cold-start queuing.
-    filter: url => !getCmeWebLink(url) && !getConferenceWebLink(url),
+    // handleDeepLink owns eMedEvents links, including native conference routes.
+    filter: url => !isEmedDeepLink(url),
     prefixes: [
       'https://www.emedevents.com',
       'https://emedevents.com',
