@@ -6,6 +6,7 @@ import { View, Text, TouchableOpacity, Linking, ActivityIndicator, Animated, Eas
 import React, { useEffect, useRef, useState } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Colorpath from '../../Themes/Colorpath';
+import { dismissExpiredLicenseAlert, useExpiredLicenseAlertDismissed } from '../../Utils/Helpers/expiredLicenseAlertSession';
 import CustomTextField from '../../Components/CustomTextfiled';
 import normalize from '../../Utils/Helpers/Dimen';
 import Buttons from '../../Components/Button';
@@ -30,6 +31,7 @@ import { isNonUsaAccount, readNonUsaFlowState } from '../../Utils/Helpers/nonUsa
  * @returns {JSX.Element}
  */
 const Statevaultcomponet = ({ modalshow, setModalShow, renewalCheck, vaultState, renewalvault, cmemodal, setCmemodal, setCertificatedata, certificatedata, setBoardname, expirelicno, gencredit, gentopiccredit, mantopiccredit, mancredit, totalCredit, licesense, boardname, isfocused, loadingStatewise, setLoadingStatewise, loadingCreditwise, setLoadingCreditwise, setCreditwise, expireDatecredit, countdownMessagecredit, stateid, navigation, statewise, searchtexttopic, searchTopicName, clisttopic, setStatepick, styles, statepick, setStateid, setStatewise, creditwise, stateCourseRequest, dispatch, hideCertificateAction }) => {
+    const expiredAlertDismissed = useExpiredLicenseAlertDismissed();
     const renewalUrl = typeof renewalvault === 'string' ? renewalvault.trim() : '';
     const hasValidRenewalUrl = /^https?:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d{1,5})?(?:[/?#][^\s]*)?$/i.test(renewalUrl);
     const AuthReducer = useSelector(state => state.AuthReducer);
@@ -528,7 +530,7 @@ const cleanNumber = (value) => {
             </>
         </>
         {(!isAccreditationUser && expireDatecredit) ? <Modal
-            isVisible={modalshow && !isAccreditationUser}
+            isVisible={modalshow && !expiredAlertDismissed && !isAccreditationUser}
             animationIn="zoomIn"
             animationOut="zoomOut"
             backdropTransitionOutTiming={0}
@@ -540,7 +542,10 @@ const cleanNumber = (value) => {
                 <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Close expired state license alert"
-                    onPress={() => setModalShow(false)}
+                    onPress={() => {
+                        dismissExpiredLicenseAlert();
+                        setModalShow(false);
+                    }}
                     hitSlop={10}
                     style={{ position: "absolute", top: normalize(8), right: normalize(8), zIndex: 1 }}
                 >

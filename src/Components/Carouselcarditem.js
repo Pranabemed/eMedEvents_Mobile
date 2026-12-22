@@ -5,6 +5,7 @@
 import { View, Text, StyleSheet, Dimensions, Platform, Linking, Alert, Image, Pressable, InteractionManager } from 'react-native'
 import React, { useCallback, useContext, useEffect, useMemo, useState, useRef } from 'react'
 import Colorpath from '../Themes/Colorpath';
+import { dismissExpiredLicenseAlert, useExpiredLicenseAlertDismissed } from '../Utils/Helpers/expiredLicenseAlertSession';
 import Fonts from '../Themes/Fonts';
 import normalize from '../Utils/Helpers/Dimen';
 import moment from 'moment';
@@ -28,7 +29,6 @@ import { AppContext } from '../Screen/GlobalSupport/AppContext';
  * @returns {JSX.Element}
  */
 let status = "";
-const dismissedExpiredLicenses = new Set();
 /**
  * Carouselcarditem component.
  * @param {Object} props - Input object.
@@ -42,6 +42,7 @@ const dismissedExpiredLicenses = new Set();
  * @returns {JSX.Element}
  */
 const Carouselcarditem = ({ setStateCount, fetcheddt, item, navigation, renewal, val, index, allProfTake: resolvedAllProfTake, onCloseExpiredModal }) => {
+    const expiredAlertDismissed = useExpiredLicenseAlertDismissed();
     const renewalUrl = typeof renewal === 'string' ? renewal.trim() : '';
     const hasValidRenewalUrl = /^https?:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d{1,5})?(?:[/?#][^\s]*)?$/i.test(renewalUrl);
     const {
@@ -426,9 +427,6 @@ const handleOpenRenewalLink = (renewallink) => {
     const parsedExpiry = moment(item?.to_date, ["YYYY-MM-DD", "MM-DD-YYYY", "DD-MM-YYYY", "MM/DD/YYYY", moment.ISO_8601], true);
     const isExpiryValid = parsedExpiry.isValid();
     const formattedExpiry = isExpiryValid ? parsedExpiry.format('MMM DD, YYYY') : "N/A";
-    const expiredModalSessionKey = [item?.state_id, item?.board_id, item?.license_number, item?.to_date, index]
-        .map(value => String(value ?? ''))
-        .join('|');
     useEffect(() => {
         let interactionPromise = null;
         let timeoutId = null;
@@ -461,7 +459,7 @@ const handleOpenRenewalLink = (renewallink) => {
             setExpireDate(isExpired);
             setCountdownMessage(message);
 
-            if (isExpired && dismissedExpiredLicenses.has(expiredModalSessionKey)) {
+            if (isExpired && expiredAlertDismissed) {
                 setDashMod(false);
             } else if (isExpired) {
                 if (isFocus) {
@@ -487,7 +485,7 @@ const handleOpenRenewalLink = (renewallink) => {
                 clearTimeout(timeoutId);
             }
         };
-    }, [item?.to_date, item?.from_date, item?.expiry_date, item?.license_number, item?.license_expire_days, item?.board_name, isActiveCard, isExpiryValid, isMissingLicenseData, isFocus, parsedExpiry, setExpireDate, expiredModalSessionKey]);
+    }, [item?.to_date, item?.from_date, item?.expiry_date, item?.license_number, item?.license_expire_days, item?.board_name, isActiveCard, isExpiryValid, isMissingLicenseData, isFocus, parsedExpiry, setExpireDate, expiredAlertDismissed]);
     return (
         <>
             <View style={styles.container}>
@@ -537,7 +535,7 @@ const handleOpenRenewalLink = (renewallink) => {
                     </View>
                 </View>}
                 <Modal
-                    isVisible={!isAccreditationUser && dashMod && isItemExpired && isActiveCard}
+                    isVisible={!expiredAlertDismissed && !isAccreditationUser && dashMod && isItemExpired && isActiveCard}
                     animationIn="zoomIn"
                     animationOut="zoomOut"
                     backdropTransitionOutTiming={0}
@@ -550,7 +548,7 @@ const handleOpenRenewalLink = (renewallink) => {
                             accessibilityRole="button"
                             accessibilityLabel="Close expired state license alert"
                             onPress={() => {
-                                dismissedExpiredLicenses.add(expiredModalSessionKey);
+                                dismissExpiredLicenseAlert();
                                 setDashMod(false);
                                 onCloseExpiredModal?.();
                             }}
