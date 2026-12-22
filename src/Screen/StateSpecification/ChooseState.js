@@ -1,3 +1,4 @@
+import SeasonalLogo from '../../Components/SeasonalLogo';
 /**
  * Choose state screen module. Renders a React Native screen or a screen-scoped support component. Exported members: status, ChooseState, token_handle, transformData, removeLastWord, SearchCont, stateAllNPIData, onBackPress.
  */
@@ -327,7 +328,7 @@ const onBackPress = () => {
         >
           <Loader visible={AuthReducer?.status == 'Auth/chooseStatecardRequest'} />
           <View style={Platform.OS === 'ios' ? { top: normalize(10), justifyContent: "center", alignItems: "center" } : { top: normalize(40), marginRight: normalize(10), justifyContent: "center", alignContent: "center" }}>
-            <Image
+            <SeasonalLogo
               source={Imagepath.eMedfulllogo}
               style={{ alignSelf: "center", height: normalize(40), width: normalize(212), resizeMode: "contain" }}
             />

@@ -218,18 +218,35 @@ export /**
  */
 const initPublicIP = async () => {
   try {
-    const res = await fetch('https://api.ipify.org?format=json');
-    const data = await res.json();
-    PUBLIC_IP = data.ip;
-    console.log('[IPServer] Public IP initialized:', PUBLIC_IP);
+    let ip = null;
+    try {
+      const res = await fetch('https://api.ipify.org?format=json');
+      const data = await res.json();
+      if (data?.ip) {
+        ip = data.ip;
+        PUBLIC_IP = ip;
+        console.log('[IPServer] Public IP initialized:', PUBLIC_IP);
+      }
+    } catch (ipErr) {
+      console.log('[IPServer] ipify lookup failed:', ipErr?.message || ipErr);
+    }
 
-    // Pre-fetch and cache country info
-    CACHED_COUNTRY_INFO = await fetchCountryAndDialCode(PUBLIC_IP);
-    countryLookupTime = Date.now();
+    // Pre-fetch and cache country info (and recover PUBLIC_IP from geo provider if ipify failed)
+    let geoInfo = ip ? await fetchCountryAndDialCode(ip) : await fetchCountryAndDialCode();
+    if (!geoInfo?.country && ip) {
+      geoInfo = await fetchCountryAndDialCode();
+    }
+    if (geoInfo?.country) {
+      CACHED_COUNTRY_INFO = geoInfo;
+      countryLookupTime = Date.now();
+    } else if (!CACHED_COUNTRY_INFO) {
+      CACHED_COUNTRY_INFO = geoInfo;
+    }
   } catch (e) {
     console.log('[IPServer] IP init failed:', e);
-    PUBLIC_IP = null;
-    CACHED_COUNTRY_INFO = { country: '', country_name: '', city_name: '', state_name: '', dialCode: '' };
+    if (!CACHED_COUNTRY_INFO) {
+      CACHED_COUNTRY_INFO = { country: '', country_name: '', city_name: '', state_name: '', dialCode: '' };
+    }
   }
 };
 
@@ -246,15 +263,16 @@ export /**
  * @returns {Promise<*>}
  */
 const getCountryAndDialCode = async ({ forceRefresh = false } = {}) => {
-  if (!forceRefresh && CACHED_COUNTRY_INFO?.dialCode && Date.now() - countryLookupTime < COUNTRY_CACHE_MS) {
+  if (!forceRefresh && CACHED_COUNTRY_INFO?.country && Date.now() - countryLookupTime < COUNTRY_CACHE_MS) {
     return CACHED_COUNTRY_INFO;
   }
   if (!countryLookupPromise) {
     // Query the current connection, not the IP saved before a VPN change.
     countryLookupPromise = fetchCountryAndDialCode().then(info => {
-      if (info?.country && info?.dialCode) {
+      if (info?.country) {
         CACHED_COUNTRY_INFO = info;
         countryLookupTime = Date.now();
+        return info;
       }
       return CACHED_COUNTRY_INFO || info;
     }).finally(() => { countryLookupPromise = null; });

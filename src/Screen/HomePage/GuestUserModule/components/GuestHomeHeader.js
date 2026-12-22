@@ -1,3 +1,4 @@
+import SeasonalLogo from '../../../../Components/SeasonalLogo';
 import DropDownHeader, { DropdownSearch, DropdownOption, DropdownList, dropdownStyles } from '../../../../Components/DropDownHeader';
 /**
  * Guest home header reusable component module. Provides a React Native UI building block used across screens. Exported members: GuestHomeHeaderComponent, fetchStates, handleStateSelect, handleSignInPress, modalStyles, GuestHomeHeader.
@@ -142,7 +143,7 @@ const handleSignInPress = async () => {
     return (
       <>
         <View style={styles.topBar}>
-          <Image
+          <SeasonalLogo variant="small"
             source={Imagepath.Logo}
             style={[styles.logo, { width: scale(width, 40), height: scale(width, 40) }]}
             resizeMode="contain"
@@ -224,7 +225,7 @@ const handleSignInPress = async () => {
   return (
     <>
       <View style={styles.topBar}>
-        <Image
+        <SeasonalLogo variant="small"
           source={Imagepath.Logo}
           style={[styles.logo, { width: scale(width, 40), height: scale(width, 40) }]}
           resizeMode="contain"

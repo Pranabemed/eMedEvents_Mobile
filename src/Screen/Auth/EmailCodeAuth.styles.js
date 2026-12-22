@@ -67,8 +67,8 @@ const styles = StyleSheet.create({
   },
   headerText: {
     fontFamily: Fonts.InterBold,
-    fontSize: normalize(24),
-    lineHeight: normalize(30),
+    fontSize: normalize(20),
+    lineHeight: normalize(26),
     color: '#0F172A',
     letterSpacing: -0.3,
   },
@@ -251,6 +251,25 @@ const styles = StyleSheet.create({
   buttonWrapper: {
     paddingHorizontal: normalize(20),
     marginTop: normalize(12),
+  },
+  skipButton: {
+    marginTop: normalize(12),
+    height: normalize(46),
+    width: '100%',
+    borderRadius: normalize(24),
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  skipButtonDisabled: {
+    opacity: 0.6,
+  },
+  skipButtonText: {
+    fontFamily: Fonts.InterSemiBold,
+    fontSize: normalize(15),
+    color: '#334155',
   },
   guestButton: {
     marginTop: normalize(22),

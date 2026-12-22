@@ -690,7 +690,7 @@ test('Help button and Zendesk widget functionality are completely removed and bl
   expect(backTopDiv.remove).toHaveBeenCalled();
 });
 
-test('GuestHeroSection and GuestUserCards place title before organizer (unless logo exists) and use Register CTA with light price', () => {
+test('GuestHeroSection and GuestUserCards place title before organizer and use Register CTA with light price', () => {
   const {
     FeaturedConferenceCard,
     FreeConferenceCard,
@@ -740,7 +740,7 @@ test('GuestHeroSection and GuestUserCards place title before organizer (unless l
   expect(free.getByText('FREE')).toBeTruthy();
   expect(free.getByText('Register')).toBeTruthy();
 
-  // 4. FeaturedConferenceCard (with logo): keeps org header before title, shows light price + Register CTA
+  // 4. FeaturedConferenceCard (with logo): places title before org header, shows light price + Register CTA
   const featured = render(
     <FeaturedConferenceCard
       item={{
@@ -754,7 +754,7 @@ test('GuestHeroSection and GuestUserCards place title before organizer (unless l
     />
   );
   const featTexts = featured.UNSAFE_getAllByType(require('react-native').Text).map(n => n.props.children);
-  expect(featTexts.indexOf('Featured Conf')).toBeGreaterThan(featTexts.indexOf('LogoOrg'));
+  expect(featTexts.indexOf('LogoOrg')).toBeGreaterThan(featTexts.indexOf('Featured Conf'));
   expect(featured.getByText('$299')).toBeTruthy();
   expect(featured.getByText('Register')).toBeTruthy();
 

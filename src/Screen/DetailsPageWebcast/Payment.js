@@ -649,14 +649,20 @@ const Payment = (props) => {
 * @returns {number}
 */
     const getRegisterTransactionFeeValue = () => {
+        if (paymentPrice?.transaction_fee !== undefined) {
+            return cleanNumber(paymentPrice.transaction_fee);
+        }
+        if (paymentPrice?.processingFeeAmount !== undefined) {
+            return cleanNumber(paymentPrice.processingFeeAmount);
+        }
+        if (paymentPrice?.processing_fee_amount !== undefined) {
+            return cleanNumber(paymentPrice.processing_fee_amount);
+        }
         if (latestTicketSave?.transaction_fee !== undefined) {
             return cleanNumber(latestTicketSave.transaction_fee);
         }
         if (Array.isArray(latestTicketSave?.tickets)) {
             return latestTicketSave.tickets.reduce((sum, ticket) => sum + cleanNumber(ticket?.transaction_fee), 0);
-        }
-        if (paymentPrice?.transaction_fee !== undefined) {
-            return cleanNumber(paymentPrice.transaction_fee);
         }
         if (invoiceTxt?.ticketShow) {
             if (invoiceTxt.ticketShow.transaction_fee !== undefined) {
@@ -676,16 +682,10 @@ const Payment = (props) => {
                 if (feeSum > 0) return feeSum;
             }
         }
-        if (paymentPrice?.processingFeeAmount !== undefined) {
-            return cleanNumber(paymentPrice.processingFeeAmount);
-        }
-        if (paymentPrice?.processing_fee_amount !== undefined) {
-            return cleanNumber(paymentPrice.processing_fee_amount);
-        }
         return 0;
     };
 
-    const transactionFeeValue = isCartFlow ? getCartTransactionFeeValue() : getRegisterTransactionFeeValue();
+    const rawTransactionFeeValue = isCartFlow ? getCartTransactionFeeValue() : getRegisterTransactionFeeValue();
     const baseAmount = cleanNumber(
         paymentPrice?.subtotalAmount ??
         paymentPrice?.ticketAmount ??
@@ -696,17 +696,35 @@ const Payment = (props) => {
         paymentPrice?.cartData?.total_paid_amount ??
         0
     );
+    const originalTicketAmount = Array.isArray(latestTicketSave?.tickets) && latestTicketSave.tickets.length > 0
+        ? latestTicketSave.tickets.reduce((sum, ticket) => sum + cleanNumber(ticket?.itemamt ?? ticket?.gross_value), 0)
+        : 0;
+    const isDiscountedFromOriginal =
+        cleanNumber(paymentPrice?.discount_value) > 0 ||
+        (!isCartFlow && originalTicketAmount > 0 && baseAmount < originalTicketAmount);
+    const isTransactionFeeApplicable = rawTransactionFeeValue > 0 && baseAmount > 0;
+    const transactionFeeValue = isTransactionFeeApplicable
+        ? (!isCartFlow && isDiscountedFromOriginal
+            ? cleanNumber((baseAmount * 0.035).toFixed(2))
+            : rawTransactionFeeValue)
+        : 0;
     const subtotalAmount = baseAmount;
-    const storedTotalAmountWithFee = cleanNumber(
+    const rawStoredTotalAmountWithFee = cleanNumber(
         paymentPrice?.total_amount_with_fee ??
         paymentPrice?.totalTicketPrice ??
         latestTicketSave?.total_amount_with_fee ??
         paymentPrice?.cartData?.total_amount_with_fee ??
         (baseAmount + transactionFeeValue)
     );
-    const isTransactionFeeApplicable = transactionFeeValue > 0;
+    const expectedTotalWithFee = cleanNumber((baseAmount + transactionFeeValue).toFixed(2));
+    const storedTotalAmountWithFee =
+        Math.abs(rawStoredTotalAmountWithFee - expectedTotalWithFee) > 0.01
+            ? expectedTotalWithFee
+            : rawStoredTotalAmountWithFee;
     const feeRate = isTransactionFeeApplicable && baseAmount > 0
-        ? cleanNumber((transactionFeeValue / baseAmount).toFixed(6))
+        ? (!isCartFlow && isDiscountedFromOriginal
+            ? 0.035
+            : cleanNumber((transactionFeeValue / baseAmount).toFixed(6)))
         : 0.035;
 
     const walletBalance = cleanNumber(WebcastReducer?.walletCheckResponse?.balance || 0);

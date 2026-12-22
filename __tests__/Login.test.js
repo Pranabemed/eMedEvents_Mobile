@@ -11,6 +11,8 @@ import SignUp from '../src/Screen/Auth/SignUp';
 import AuthReducer from '../src/Redux/Reducers/AuthReducer';
 import DashboardReducer from '../src/Redux/Reducers/DashboardReducer';
 import {
+  authCodeConfirmSendSaga,
+  authCodeConfirmVerifySaga,
   authCodeSendSaga,
   authCodeSignupSaga,
   authCodeVerifySaga,
@@ -20,6 +22,7 @@ import {
   SpeciallizedSaga,
   stateLicsenseCardSaga,
 } from '../src/Redux/Saga/AuthSaga';
+import showErrorAlert from '../src/Utils/Helpers/Toast';
 import { mainProfileSaga } from '../src/Redux/Saga/Dashboardsaga';
 import { AppContext } from '../src/Screen/GlobalSupport/AppContext';
 import * as ApiRequest from '../src/Utils/Helpers/ApiRequest';
@@ -77,6 +80,8 @@ function createTestStore() {
       takeLatest('Auth/authCodeSendRequest', authCodeSendSaga),
       takeLatest('Auth/authCodeVerifyRequest', authCodeVerifySaga),
       takeLatest('Auth/authCodeSignupRequest', authCodeSignupSaga),
+      takeLatest('Auth/authCodeConfirmSendRequest', authCodeConfirmSendSaga),
+      takeLatest('Auth/authCodeConfirmVerifyRequest', authCodeConfirmVerifySaga),
       takeLatest('Auth/countryRequest', countrySaga),
       takeLatest('Auth/professionRequest', ProfessionSaga),
       takeLatest('Auth/specializationRequest', SpeciallizedSaga),
@@ -855,5 +860,481 @@ describe('Email-Code Auth (Redux + Saga + UI)', () => {
       );
     });
     expect(mockSetGtprof).toHaveBeenCalledWith(true);
+  });
+
+  test('US signup with prompt=verify_phone shows Send code & Skip, triggers mobile OTP on Send code, verifies, and moves to next step', async () => {
+    ApiRequest.postApi.mockImplementation(endpoint => {
+      if (endpoint === 'auth-code/send') {
+        return Promise.resolve({ data: { result: 'sent', expires_in: 300 } });
+      }
+      if (endpoint === 'auth-code/verify') {
+        return Promise.resolve({
+          data: {
+            result: 'signup_required',
+            signup_ticket: 'ticket-us-prompt',
+            us_fields: true,
+          },
+        });
+      }
+      if (endpoint === 'auth-code/complete-signup') {
+        return Promise.resolve({
+          data: {
+            result: 'signed_in',
+            token: 'us-md-token',
+            refresh_token: 'us-md-refresh',
+            prompt: 'verify_phone',
+            user: {
+              id: 201,
+              email: 'usnew@example.com',
+              profession: 'Physician - MD',
+              usa_user: true,
+              is_verified: 1,
+              phone_verified: 0,
+              phone: '(212) 555-0147',
+              is_organizer: false,
+            },
+          },
+        });
+      }
+      if (endpoint === 'auth-code/confirm/send') {
+        return Promise.resolve({
+          data: {
+            result: 'sent',
+            expires_in: 300,
+            sent_to: '(•••) •••-0147',
+          },
+        });
+      }
+      if (endpoint === 'auth-code/confirm/verify') {
+        return Promise.resolve({
+          data: {
+            result: 'verified',
+            msg: 'Thank you. Your phone number is verified.',
+            is_verified: '1',
+            phone_verified: '1',
+          },
+        });
+      }
+      if (endpoint === 'NpiLookup/search') {
+        return Promise.resolve({
+          data: { success: false, state_licensures: [] },
+        });
+      }
+      if (endpoint === 'user/profile') {
+        return Promise.resolve({
+          data: {
+            success: true,
+            professional_information: {
+              profession: 'Physician',
+              profession_type: 'MD',
+            },
+            licensures: [],
+          },
+        });
+      }
+      return Promise.resolve({ data: { success: true } });
+    });
+
+    ApiRequest.getApi.mockImplementation(endpoint => {
+      if (endpoint === 'master/countries') {
+        return Promise.resolve({
+          status: 200,
+          data: {
+            success: true,
+            countries: [
+              {
+                id: 1,
+                name: 'United States',
+                country_code: 'US',
+                callingcode: '+1',
+              },
+            ],
+          },
+        });
+      }
+      if (endpoint === 'master/professionCredentials') {
+        return Promise.resolve({
+          status: 200,
+          data: {
+            success: true,
+            profession_credentials: { 0: 'Physician - MD' },
+          },
+        });
+      }
+      if (String(endpoint).startsWith('master/specialities')) {
+        return Promise.resolve({
+          status: 200,
+          data: {
+            success: true,
+            specialities: [{ id: 42, name: 'Cardiology' }],
+          },
+        });
+      }
+      return Promise.resolve({ status: 200, data: {} });
+    });
+
+    const { UNSAFE_getAllByType, getByText, getByLabelText, getByDisplayValue } =
+      renderSignUp();
+
+    fireEvent.changeText(
+      UNSAFE_getAllByType(require('react-native').TextInput)[0],
+      'usnew@example.com',
+    );
+    fireEvent.press(getByText('Continue'));
+
+    await waitFor(() => expect(getByLabelText('OTP digit 1')).toBeTruthy());
+    fireEvent.changeText(getByLabelText('OTP digit 1'), '111222');
+
+    await waitFor(() => {
+      expect(getByDisplayValue('United States')).toBeTruthy();
+    });
+
+    const formInputs = UNSAFE_getAllByType(require('react-native').TextInput);
+    fireEvent.changeText(formInputs[0], 'Jane');
+    fireEvent.changeText(formInputs[1], 'Doe');
+    fireEvent.changeText(formInputs[3], '2125550147');
+
+    await waitFor(() =>
+      expect(ApiRequest.getApi).toHaveBeenCalledWith(
+        'master/professionCredentials',
+        expect.any(Object),
+      ),
+    );
+    fireEvent.press(formInputs[4]);
+    await waitFor(() => expect(getByText('Physician - MD')).toBeTruthy());
+    fireEvent.press(getByText('Physician - MD'));
+
+    await waitFor(() =>
+      expect(ApiRequest.getApi).toHaveBeenCalledWith(
+        'master/specialities?profession=Physician',
+        expect.any(Object),
+      ),
+    );
+    fireEvent.press(formInputs[5]);
+    await waitFor(() => expect(getByText('Cardiology')).toBeTruthy());
+    fireEvent.press(getByText('Cardiology'));
+
+    fireEvent.press(getByText('Create account'));
+
+    // Prompt step renders Send code & Skip before routing
+    await waitFor(() => {
+      expect(getByText('Sign in faster next time')).toBeTruthy();
+      expect(getByText('Send code')).toBeTruthy();
+      expect(getByText('Skip')).toBeTruthy();
+    });
+    expect(mockNavigation.dispatch).not.toHaveBeenCalled();
+
+    // Clicking Send code triggers mobile OTP via auth-code/confirm/send
+    fireEvent.press(getByText('Send code'));
+
+    await waitFor(() => {
+      expect(ApiRequest.postApi).toHaveBeenCalledWith(
+        'auth-code/confirm/send',
+        expect.objectContaining({ purpose: 'verify_phone' }),
+        expect.objectContaining({
+          authorization: 'us-md-token',
+          skipPhoneNormalization: true,
+        }),
+      );
+      expect(getByText(/texted to \(•••\) •••-0147/i)).toBeTruthy();
+      expect(getByLabelText('Prompt OTP digit 1')).toBeTruthy();
+    });
+
+    // Entering 6 digits verifies mobile OTP and moves to next step
+    fireEvent.changeText(getByLabelText('Prompt OTP digit 1'), '654321');
+
+    await waitFor(() => {
+      expect(ApiRequest.postApi).toHaveBeenCalledWith(
+        'auth-code/confirm/verify',
+        expect.objectContaining({
+          purpose: 'verify_phone',
+          code: '654321',
+        }),
+        expect.objectContaining({
+          authorization: 'us-md-token',
+          skipPhoneNormalization: true,
+        }),
+      );
+      expect(mockNavigation.dispatch).toHaveBeenCalledWith(
+        CommonActions.reset({
+          index: 0,
+          routes: [
+            {
+              name: 'CreateStateInfor',
+              params: {
+                dataVerify: {
+                  dataVerify: 'Nodasta',
+                  allDat: expect.objectContaining({
+                    id: 201,
+                    email: 'usnew@example.com',
+                    phone_verified: '1',
+                  }),
+                },
+              },
+            },
+          ],
+        }),
+      );
+    });
+  });
+
+  test('US signup with prompt=verify_phone clicking Skip moves cleanly without showing cell number not verified', async () => {
+    ApiRequest.postApi.mockImplementation(endpoint => {
+      if (endpoint === 'auth-code/send') {
+        return Promise.resolve({ data: { result: 'sent', expires_in: 300 } });
+      }
+      if (endpoint === 'auth-code/verify') {
+        return Promise.resolve({
+          data: {
+            result: 'signed_in',
+            token: 'us-nurse-token',
+            prompt: 'verify_phone',
+            user: {
+              id: 202,
+              email: 'usnurse@example.com',
+              profession: 'Nurse',
+              usa_user: true,
+              is_verified: 1,
+              phone_verified: 0,
+              is_organizer: false,
+            },
+          },
+        });
+      }
+      return Promise.resolve({ data: { success: true } });
+    });
+
+    const { UNSAFE_getAllByType, getByText, getByLabelText, queryByText } =
+      renderLogin();
+    fireEvent.changeText(
+      UNSAFE_getAllByType(require('react-native').TextInput)[0],
+      'usnurse@example.com',
+    );
+    fireEvent.press(getByText('Continue'));
+
+    await waitFor(() => expect(getByLabelText('OTP digit 1')).toBeTruthy());
+    fireEvent.changeText(getByLabelText('OTP digit 1'), '112233');
+
+    await waitFor(() => {
+      expect(getByText('Send code')).toBeTruthy();
+      expect(getByText('Skip')).toBeTruthy();
+    });
+
+    fireEvent.press(getByText('Skip'));
+
+    await waitFor(() => {
+      expect(mockNavigation.dispatch).toHaveBeenCalledWith(
+        CommonActions.reset({
+          index: 0,
+          routes: [{ name: 'TabNav' }],
+        }),
+      );
+    });
+
+    expect(ApiRequest.postApi).not.toHaveBeenCalledWith(
+      'auth-code/confirm/send',
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(queryByText(/not verified/i)).toBeNull();
+    expect(showErrorAlert).not.toHaveBeenCalled();
+  });
+
+  test('verify_phone prompt handles no_phone by asking for US cell number then verifying OTP', async () => {
+    let sendCalls = 0;
+    ApiRequest.postApi.mockImplementation(endpoint => {
+      if (endpoint === 'auth-code/send') {
+        return Promise.resolve({ data: { result: 'sent', expires_in: 300 } });
+      }
+      if (endpoint === 'auth-code/verify') {
+        return Promise.resolve({
+          data: {
+            result: 'signed_in',
+            token: 'us-nophone-token',
+            prompt: 'verify_phone',
+            user: {
+              id: 203,
+              email: 'nophone@example.com',
+              profession: 'Nurse',
+              usa_user: true,
+              is_verified: 1,
+              phone_verified: 0,
+              is_organizer: false,
+            },
+          },
+        });
+      }
+      if (endpoint === 'auth-code/confirm/send') {
+        sendCalls += 1;
+        if (sendCalls === 1) {
+          return Promise.resolve({
+            data: {
+              result: 'no_phone',
+              msg: 'There is no cell number on your account to verify.',
+            },
+          });
+        }
+        return Promise.resolve({
+          data: {
+            result: 'sent',
+            expires_in: 300,
+            sent_to: '(•••) •••-0199',
+          },
+        });
+      }
+      if (endpoint === 'auth-code/confirm/verify') {
+        return Promise.resolve({
+          data: {
+            result: 'verified',
+            is_verified: '1',
+            phone_verified: '1',
+          },
+        });
+      }
+      return Promise.resolve({ data: { success: true } });
+    });
+
+    const { UNSAFE_getAllByType, getByText, getByLabelText } = renderLogin();
+    fireEvent.changeText(
+      UNSAFE_getAllByType(require('react-native').TextInput)[0],
+      'nophone@example.com',
+    );
+    fireEvent.press(getByText('Continue'));
+
+    await waitFor(() => expect(getByLabelText('OTP digit 1')).toBeTruthy());
+    fireEvent.changeText(getByLabelText('OTP digit 1'), '112233');
+
+    await waitFor(() => expect(getByText('Send code')).toBeTruthy());
+    fireEvent.press(getByText('Send code'));
+
+    await waitFor(() => {
+      expect(
+        getByText("Enter the US cell number you'd like to verify."),
+      ).toBeTruthy();
+    });
+
+    const phoneInputs = UNSAFE_getAllByType(require('react-native').TextInput);
+    fireEvent.changeText(phoneInputs[0], '2125550199');
+    fireEvent.press(getByText('Send code'));
+
+    await waitFor(() => {
+      expect(ApiRequest.postApi).toHaveBeenCalledWith(
+        'auth-code/confirm/send',
+        expect.objectContaining({
+          purpose: 'verify_phone',
+          phone: '(212) 555-0199',
+        }),
+        expect.any(Object),
+      );
+      expect(getByLabelText('Prompt OTP digit 1')).toBeTruthy();
+    });
+
+    fireEvent.changeText(getByLabelText('Prompt OTP digit 1'), '998877');
+
+    await waitFor(() => {
+      expect(ApiRequest.postApi).toHaveBeenCalledWith(
+        'auth-code/confirm/verify',
+        expect.objectContaining({
+          purpose: 'verify_phone',
+          code: '998877',
+          phone: '(212) 555-0199',
+        }),
+        expect.any(Object),
+      );
+      expect(mockNavigation.dispatch).toHaveBeenCalledWith(
+        CommonActions.reset({
+          index: 0,
+          routes: [{ name: 'TabNav' }],
+        }),
+      );
+    });
+  });
+
+  test('autopopulates United States and shows required Cell Number* when connected to USA IP even if us_fields is false and countries use sortname', async () => {
+    const IPServer = require('../src/Utils/Helpers/IPServer');
+    IPServer.getCountryAndDialCode.mockResolvedValue({
+      country: 'US',
+      country_name: 'United States',
+      dialCode: '+1',
+    });
+
+    ApiRequest.postApi.mockImplementation(endpoint => {
+      if (endpoint === 'auth-code/send') {
+        return Promise.resolve({ data: { result: 'sent', expires_in: 300 } });
+      }
+      if (endpoint === 'auth-code/verify') {
+        return Promise.resolve({
+          data: {
+            result: 'signup_required',
+            signup_ticket: 'ticket-usa-geo',
+            us_fields: false,
+          },
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    ApiRequest.getApi.mockImplementation(endpoint => {
+      if (endpoint === 'master/countries') {
+        return Promise.resolve({
+          status: 200,
+          data: {
+            success: true,
+            countries: [
+              {
+                id: 1,
+                name: 'United States',
+                sortname: 'US',
+                callingcode: '+1',
+              },
+              {
+                id: 101,
+                name: 'India',
+                sortname: 'IN',
+                callingcode: '+91',
+              },
+            ],
+          },
+        });
+      }
+      if (endpoint === 'master/professionCredentials') {
+        return Promise.resolve({
+          status: 200,
+          data: { success: true, profession_credentials: { 0: 'Physician - MD' } },
+        });
+      }
+      return Promise.resolve({ status: 200, data: {} });
+    });
+
+    const {
+      UNSAFE_getAllByType,
+      getByText,
+      getByLabelText,
+      getByDisplayValue,
+      queryByText,
+    } = renderLogin();
+
+    fireEvent.changeText(
+      UNSAFE_getAllByType(require('react-native').TextInput)[0],
+      'usavpn@example.com',
+    );
+    fireEvent.press(getByText('Continue'));
+
+    await waitFor(() => expect(getByLabelText('OTP digit 1')).toBeTruthy());
+    fireEvent.changeText(getByLabelText('OTP digit 1'), '123456');
+
+    await waitFor(() => {
+      expect(getByDisplayValue('United States')).toBeTruthy();
+      expect(getByText('Cell Number*')).toBeTruthy();
+    });
+    expect(queryByText('Phone (optional)')).toBeNull();
+    expect(IPServer.getCountryAndDialCode).toHaveBeenCalledWith({
+      forceRefresh: true,
+    });
+
+    fireEvent.press(getByText('Create account'));
+    await waitFor(() => {
+      expect(getByText('Enter your 10-digit US cell number.')).toBeTruthy();
+    });
   });
 });

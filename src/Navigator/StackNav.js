@@ -45,7 +45,7 @@ import CertficateHandle from '../Screen/CMECreditValut/FileCheck';
 import Statewebcast from '../Screen/DetailsPageWebcast/Statewebcast';
 import ExternalWebView from '../Screen/GlobalSupport/ExternalWebView';
 import {isCmeWebLink} from '../Screen/GlobalSupport/hooks/useConferenceCheckout';
-import {getCmeWebLink} from './cmeWebLink';
+import {getCmeWebLink, getConferenceWebLink} from './cmeWebLink';
 import StateDataComponent from '../Components/StateDataComponent';
 import Payment from '../Screen/DetailsPageWebcast/Payment';
 import Checkout from '../Screen/DetailsPageWebcast/Checkout';
@@ -140,7 +140,7 @@ const DEEPLINK_BOOTSTRAP_KEY = 'DEEPLINK_BOOTSTRAP';
 const isEmedDeepLink = (url) => {
   if (!url || typeof url !== 'string') return false;
   const lowerUrl = url.toLowerCase().trim();
-  return lowerUrl.includes('emedevents.com') || lowerUrl.includes('emedevents.net');
+  return lowerUrl.includes('emedevents.com') || lowerUrl.includes('emedevents.net') || lowerUrl.startsWith('emedevents://');
 };
 
 /**
@@ -852,15 +852,6 @@ const StackNav = props => {
 
     console.log('🔥 FINAL CLEAN URL:', resolvedUrl);
 
-    if (isCmeWebLink(resolvedUrl)) {
-      if (!isNavigationReady) {
-        setPendingDeepLink({url: resolvedUrl});
-        return;
-      }
-      navigateToScreen('GuestUser', {deepLinkUrl: resolvedUrl, url: resolvedUrl});
-      return;
-    }
-
     if (refID) {
       try {
         await AsyncStorage.setItem(constants.REFID, refID);
@@ -868,6 +859,18 @@ const StackNav = props => {
       } catch (e) {
         console.log('[DeepLink] Error parsing RefID:', e);
       }
+    }
+
+    const conferenceWebUrl = isCmeWebLink(resolvedUrl)
+      ? resolvedUrl
+      : getConferenceWebLink(resolvedUrl);
+    if (conferenceWebUrl) {
+      if (!isNavigationReady) {
+        setPendingDeepLink({url: conferenceWebUrl});
+        return;
+      }
+      navigateToScreen('GuestUser', {deepLinkUrl: conferenceWebUrl, url: conferenceWebUrl});
+      return;
     }
 
     // 🔒 Reject processing if we are currently mid-redirect to prevent infinite loops (especially on Android)
@@ -1140,7 +1143,7 @@ const StackNav = props => {
   }, [AuthReducer?.status, AuthReducer?.dircetloginResponse, AuthReducer?.directloginResponse, dispatch, handleDeepLink, normalizeDirectLoginRedirectUrl]);
 
   useEffect(() => {
-    if (isNavigationReady && pendingDeepLink && (isAuthReady || getCmeWebLink(pendingDeepLink.url))) {
+    if (isNavigationReady && pendingDeepLink && (isAuthReady || getCmeWebLink(pendingDeepLink.url) || getConferenceWebLink(pendingDeepLink.url))) {
       console.log('Context ready, processing pending deep link:', pendingDeepLink);
       lastProcessedUrl.current = null;
       handleDeepLink(pendingDeepLink.url || pendingDeepLink.slug);
@@ -1208,8 +1211,8 @@ const StackNav = props => {
   }, [isNavigationReady, isAuthReady, handleDeepLink]);
 
   const linking = {
-    // CME links are owned by handleDeepLink, including cold-start queuing.
-    filter: url => !getCmeWebLink(url),
+    // CME and conference web links are owned by handleDeepLink, including cold-start queuing.
+    filter: url => !getCmeWebLink(url) && !getConferenceWebLink(url),
     prefixes: [
       'https://www.emedevents.com',
       'https://emedevents.com',

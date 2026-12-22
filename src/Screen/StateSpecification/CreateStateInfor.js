@@ -1,3 +1,4 @@
+import SeasonalLogo from '../../Components/SeasonalLogo';
 /**
  * Create state infor screen module. Renders a React Native screen or a screen-scoped support component. Exported members: status, status1, CreateStateInfor, token_handle, removeLastWord, Praticing_State, searchCityHandle, splitFormattedDate, wrapDataInDoubleArray, fetchIdByName, cityTake, handleCityName, handleYearcust, handleStateInforSave, saveFlagsAndRequestDashboard, onBackPress, styles.
  */
@@ -923,7 +924,7 @@ const CreateStateInfor = (props) => {
                             tintColor={Colorpath.black}
                         /> */}
                         {/* <View style={{ top: normalize(18), marginRight: normalize(20), justifyContent: "center", alignContent: "center" }}>
-                            <Image
+                            <SeasonalLogo
                                 source={Imagepath.eMedfulllogo}
                                 style={{ alignSelf: "center", height: normalize(40), width: normalize(212), resizeMode: "contain" }}
                             />

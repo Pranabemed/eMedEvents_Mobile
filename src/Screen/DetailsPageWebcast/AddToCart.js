@@ -550,28 +550,38 @@ const formatPrice = (price) => {
     const selectedQty = selectedCartItems.reduce((sum, ticket) => sum + cleanNumber(ticket?.ticket_qty ?? 1), 0);
     const allItemsPaidSum = ticketItems.reduce((sum, ticket) => sum + cleanNumber(ticket?.paid_amount), 0);
     const selectedItemsPaidSum = selectedCartItems.reduce((sum, ticket) => sum + cleanNumber(ticket?.paid_amount), 0);
+    const hasCartCouponDiscount = cleanNumber(codeText?.discount_value) > 0;
     const fullCartSubtotal = cleanNumber(
-        codeText?.discount_value
+        hasCartCouponDiscount
             ? grossValue
             : cart?.cartData?.subtotal_amount ?? totalPaid
     );
     const fullCartBaseAmount = cleanNumber(
-        codeText?.discount_value
+        hasCartCouponDiscount
             ? totalValue
             : cart?.cartData?.subtotal_amount ?? totalPaid
     );
-    const fullCartProcessingFeeAmount = cleanNumber(
+    const rawFullCartProcessingFeeAmount = cleanNumber(
         cart?.cartData?.overall_transaction_fee ??
         ticketItems.reduce((sum, ticket) => sum + cleanNumber(ticket?.transaction_fee || 0), 0)
     );
+    const fullCartProcessingFeeAmount = hasCartCouponDiscount
+        ? (fullCartBaseAmount <= 0
+            ? 0
+            : (codeText?.transaction_fee != null
+                ? cleanNumber(cleanNumber(codeText.transaction_fee).toFixed(2))
+                : (rawFullCartProcessingFeeAmount > 0
+                    ? cleanNumber((fullCartBaseAmount * 0.035).toFixed(2))
+                    : 0)))
+        : rawFullCartProcessingFeeAmount;
     const fullCartTotalAmount = cleanNumber(
-        codeText?.discount_value
-            ? codeText?.total_amount_with_fee ?? (fullCartBaseAmount + fullCartProcessingFeeAmount)
+        hasCartCouponDiscount
+            ? (codeText?.total_amount_with_fee ?? (fullCartBaseAmount + fullCartProcessingFeeAmount)).toFixed(2)
             : cart?.cartData?.total_amount_with_fee ?? (fullCartBaseAmount + fullCartProcessingFeeAmount)
     );
     const selectedDiscountAmount = allCartItemsSelected
         ? cleanNumber(codeText?.discount_value)
-        : (selectedCartItems.length > 0 && codeText?.discount_value && allItemsPaidSum > 0
+        : (selectedCartItems.length > 0 && hasCartCouponDiscount && allItemsPaidSum > 0
             ? Math.min(selectedItemsPaidSum, Math.round((cleanNumber(codeText?.discount_value) * (selectedItemsPaidSum / allItemsPaidSum)) * 100) / 100)
             : 0);
     const latestCartBaseAmount = allCartItemsSelected
@@ -580,16 +590,20 @@ const formatPrice = (price) => {
     const selectedTicketsFeeSum = selectedCartItems.reduce((sum, ticket) => sum + cleanNumber(ticket?.transaction_fee || 0), 0);
     const latestCartProcessingFeeAmount = allCartItemsSelected
         ? fullCartProcessingFeeAmount
-        : (selectedCartItems.length === 0
+        : (selectedCartItems.length === 0 || latestCartBaseAmount <= 0
             ? 0
-            : (selectedTicketsFeeSum > 0
-                ? selectedTicketsFeeSum
-                : (fullCartProcessingFeeAmount > 0 && allItemsPaidSum > 0
-                    ? Math.round((fullCartProcessingFeeAmount * (selectedItemsPaidSum / allItemsPaidSum)) * 100) / 100
-                    : 0)));
+            : (hasCartCouponDiscount
+                ? (fullCartProcessingFeeAmount > 0 && fullCartBaseAmount > 0
+                    ? cleanNumber((fullCartProcessingFeeAmount * (latestCartBaseAmount / fullCartBaseAmount)).toFixed(2))
+                    : 0)
+                : (selectedTicketsFeeSum > 0
+                    ? selectedTicketsFeeSum
+                    : (fullCartProcessingFeeAmount > 0 && allItemsPaidSum > 0
+                        ? Math.round((fullCartProcessingFeeAmount * (selectedItemsPaidSum / allItemsPaidSum)) * 100) / 100
+                        : 0))));
     const latestCartTotalAmount = allCartItemsSelected
         ? fullCartTotalAmount
-        : (selectedCartItems.length === 0 ? 0 : latestCartBaseAmount + latestCartProcessingFeeAmount);
+        : (selectedCartItems.length === 0 ? 0 : cleanNumber((latestCartBaseAmount + latestCartProcessingFeeAmount).toFixed(2)));
         /**
  * Build cart route payload utility.
  * @returns {Object}
@@ -607,7 +621,10 @@ const buildCartRoutePayload = () => ({
         },
         subtotalAmount: latestCartBaseAmount,
         processingFeeAmount: latestCartProcessingFeeAmount,
+        transaction_fee: latestCartProcessingFeeAmount,
+        total_amount_with_fee: latestCartTotalAmount,
         totalTicketPrice: latestCartTotalAmount,
+        ...(hasCartCouponDiscount ? { discount_value: selectedDiscountAmount } : {}),
     });
     useLayoutEffect(() => {
         props.navigation.setOptions({ gestureEnabled: false });

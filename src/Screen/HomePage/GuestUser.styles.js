@@ -768,7 +768,8 @@ export default StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: normalize(8),
-    marginBottom: normalize(6),
+    marginTop: normalize(6),
+    marginBottom: normalize(2),
   },
   featureLogoCircle: {
     width: normalize(32),

@@ -11,7 +11,7 @@ import React, { useCallback, useContext, useEffect, useMemo, useState, useRef } 
 import { useIsFocused } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { BackHandler } from 'react-native';
+import { BackHandler, InteractionManager } from 'react-native';
 import Snackbar from 'react-native-snackbar';
 import connectionrequest from '../../Utils/Helpers/NetInfo';
 import showErrorAlert from '../../Utils/Helpers/Toast';
@@ -24,6 +24,7 @@ import { clearCmeCourseData } from '../../Redux/Reducers/CMEReducer';
 import { tokenSuccess } from '../../Redux/Reducers/AuthReducer';
 import { mainprofileRequest } from '../../Redux/Reducers/DashboardReducer';
 import GuestUserView from './GuestUserView';
+import {SnowfallOverlay} from '../../Utils/Helpers/ChristmasLoader';
 import { StyleSheet, View } from 'react-native';
 import Colorpath from '../../Themes/Colorpath';
 import { AppContext } from '../GlobalSupport/AppContext';
@@ -283,11 +284,11 @@ const initGuestData = async () => {
         })
       : null;
 
-    if (!unsubscribe) {
-      initializeAfterTransition();
-    }
+    // Reset navigation may not emit transitionEnd; wait for rendering/animations.
+    const task = InteractionManager.runAfterInteractions(initializeAfterTransition);
 
     return () => {
+      task.cancel();
       if (typeof unsubscribe === 'function') {
         unsubscribe();
       }
@@ -608,6 +609,7 @@ onSaved: () => setCmeModalVisible(false),
   return (
     <View style={styles.container}>
       {canUseGuestNetworkFlow ? <GuestUserView guest={guest} /> : <IntOff />}
+      {isFocused && canUseGuestNetworkFlow && <SnowfallOverlay />}
     </View>
   );
 };

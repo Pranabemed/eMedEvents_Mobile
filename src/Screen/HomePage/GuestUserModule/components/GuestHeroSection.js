@@ -1426,9 +1426,11 @@ const GuestHeroSectionComponent = ({ topBanners, isHomeLoading, navigation, widt
       targetUrl = `https://www.emedevents.com/${targetUrl.replace(/^\/+/, '')}`;
     }
 
+    const resolvedTargetUrl = targetUrl || deepLinkUrl;
+    currentWebUrl.current = resolvedTargetUrl;
     const displayTitle = matchedTitle || deepLinkTitle || formattedSlugTitle || 'eMedEvents';
     setBannerPage({
-      url: targetUrl || deepLinkUrl,
+      url: resolvedTargetUrl,
       title: displayTitle,
       sessionId: ++webViewSession.current,
     });

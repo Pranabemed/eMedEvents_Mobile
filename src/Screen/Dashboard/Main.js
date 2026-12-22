@@ -1,3 +1,4 @@
+import SeasonalLogo from '../../Components/SeasonalLogo';
 /**
  * Main screen module. Renders a React Native screen or a screen-scoped support component. Exported members: GUEST_REGISTRATION_FLOW_KEY, GUEST_PRIME_VERIFICATION_PENDING_KEY, PRIME_MEMBERSHIP_SKIPPED_KEY, CHECK_MEMBERSHIP_FORCE_NEW_PROFESSION_KEY, SUPPRESS_GUEST_HOME_PROMPTS_ONCE_KEY, PRIME_CARD_TEST_COUNTRY_CODE, normalizeProfessionHandle, findMatchedProfessionHandle, buildProfessionLabel, getCountryFromIP, isUsaBasedUser, parseStoredJson, requiresVerification, Main, loadExploreTrialClicked, resetState, onBackPress, renderMainAddLicenseCard, token_handle_vault, loadProfile, fetchCountry, loadForcedProfessionView, openGuestVerificationAlert, requestGuestVerificationCheck, setGuestPrimeVerificationPending, handleGuestPrimeSkip, handleGuestPrimeExploreTrial, handleGuestPrimeMembership, loadGuestVerifyModal, setFreeTrail, setDaysleft, closeGuestVerifyModal, proceedGuestVerification, handleGuestVerifyAccount.
  */
@@ -31,6 +32,9 @@ import { Freeze } from "react-freeze";
 import { enableFreeze } from "react-native-screens";
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import DashboardMainShimmer from '../../Components/DashboardMainShimmer';
+import {SnowfallOverlay} from '../../Utils/Helpers/ChristmasLoader';
+import Loader from '../../Utils/Helpers/Loader';
+import {useChristmasSeason} from '../../Utils/Helpers/ChristmasSeason';
 import Modal from 'react-native-modal';
 import { getPublicIP, getCountryAndDialCode } from '../../Utils/Helpers/IPServer';
 import { isNonUsaAccount, readNonUsaFlowState, readNonUsaPermanentFlags, writeNonUsaFlowState, clearNonUsaFlowState, isUsaCountryCode } from '../../Utils/Helpers/nonUsaFlow';
@@ -323,6 +327,7 @@ const Main = (props) => {
     setPrimeCardSessionSkipped
   } = useContext(AppContext);
   const isFocus = useIsFocused();
+  const isChristmas = useChristmasSeason();
   const dashboardScrollRef = useRef(null);
   const [focusedInput, setFocusedInput] = useState(null);
   const [linearText, setLinearText] = useState(true);
@@ -564,6 +569,9 @@ const Main = (props) => {
   useEffect(() => {
     if (!isFocus) {
       guestVerificationRefreshRef.current = false;
+      guestVerifyRequestStartedRef.current = false;
+      setPendingGuestVerifyPayload(null);
+      setGuestVerifyLoading(false);
     }
   }, [isFocus]);
 
@@ -1503,6 +1511,7 @@ const Main = (props) => {
         console.log('openGuestVerificationAlert clear pending error', error);
       }
     }
+    setGuestVerifyLoading(false);
     setGuestVerifyData(user);
     setPrimeadd(false);
     primePromptVisibleRef.current = false;
@@ -1897,6 +1906,7 @@ const Main = (props) => {
             setGuestVerifyModalVisible(false);
             return;
           }
+          guestVerificationResponseRef.current = AuthReducer?.verifyResponse;
           if (user) {
             if (requiresVerification(user, isNonUsaGuest, currentVerifyResponse, verifyData)) {
               await openGuestVerificationAlert(user, true);
@@ -1905,6 +1915,7 @@ const Main = (props) => {
               await AsyncStorage.removeItem('IS_GUEST_CONVERTED_USER');
               await AsyncStorage.removeItem(GUEST_PRIME_VERIFICATION_PENDING_KEY);
               await AsyncStorage.setItem(GUEST_VERIFICATION_COMPLETED_KEY, 'true');
+              setGuestVerifyLoading(false);
               setGuestVerifyModalVisible(false);
               setGuestVerifyData(null);
             }
@@ -1913,16 +1924,21 @@ const Main = (props) => {
         }
 
         if (hasFreshVerifyResponse && user) {
+          guestVerificationResponseRef.current = AuthReducer?.verifyResponse;
           if (requiresVerification(user, isNonUsaGuest, currentVerifyResponse, verifyData)) {
+            setGuestVerifyLoading(false);
             setGuestVerifyData(user);
             setTimeout(() => {
-              setGuestVerifyModalVisible(true);
+              if (verificationEffectActive && !guestVerifyNavigationRef.current) {
+                setGuestVerifyModalVisible(true);
+              }
             }, 500);
           } else {
             await AsyncStorage.removeItem(GUEST_REGISTRATION_FLOW_KEY);
             await AsyncStorage.removeItem('IS_GUEST_CONVERTED_USER');
             await AsyncStorage.removeItem(GUEST_PRIME_VERIFICATION_PENDING_KEY);
             await AsyncStorage.setItem(GUEST_VERIFICATION_COMPLETED_KEY, 'true');
+            setGuestVerifyLoading(false);
             setGuestVerifyModalVisible(false);
             setGuestVerifyData(null);
           }
@@ -1932,7 +1948,9 @@ const Main = (props) => {
       }
     };
     loadGuestVerifyModal();
-    return () => { verificationEffectActive = false; };
+    return () => {
+      verificationEffectActive = false;
+    };
   }, [isFocus, suppressAutomaticPrimePrompt, hasActivePrimeMembership, allProfTake, dashboardProfessionType, dashboardProfessionInfo?.profession, authProfessionInfo?.profession, authProfessionInfo?.profession_type, resolvedIpCountryCode, AuthReducer?.status, AuthReducer?.verifyResponse, primeCardSessionSkipped, DashboardReducer?.mainprofileResponse, AuthReducer?.dircetloginResponse, hasLicenseNumberAndState, hasAnyLicenseData, isAddressUsa]);
   const isPrimeLocationEligible = !(isExplicitNonUsaProfileAddr && !hasLicenseNumberAndState && !hasAnyLicenseData);
   const shouldShowPrimeStrip = isPrimeLocationEligible &&
@@ -2213,6 +2231,7 @@ const Main = (props) => {
     setTimeout(() => {
       guestVerifyNavigationRef.current = false;
     }, 1200);
+    setGuestVerifyLoading(false);
     await closeGuestVerifyModal();
 
     if (!isEmailVerified) {
@@ -2250,11 +2269,19 @@ const Main = (props) => {
       );
 
     if (token) {
+      if (hasImmediateGuestContact) {
+        try {
+          await proceedGuestVerification(verifyPayload);
+        } catch (error) {
+          console.log('handleGuestVerifyAccount immediate flow error', error);
+        } finally {
+          setGuestVerifyLoading(false);
+        }
+        return;
+      }
       setGuestVerifyLoading(true);
       guestVerifyRequestStartedRef.current = false;
-      if (!hasImmediateGuestContact) {
-        setPendingGuestVerifyPayload(verifyPayload);
-      }
+      setPendingGuestVerifyPayload(verifyPayload);
       connectionrequest()
         .then(() => {
           dispatch(verifyRequest({ token, key: {} }));
@@ -2264,12 +2291,6 @@ const Main = (props) => {
           setGuestVerifyLoading(false);
           showErrorAlert("Please connect to internet", err);
         });
-      if (hasImmediateGuestContact) {
-        proceedGuestVerification(verifyPayload).catch(error => {
-          console.log('handleGuestVerifyAccount immediate flow error', error);
-          setGuestVerifyLoading(false);
-        });
-      }
       return;
     }
 
@@ -2342,7 +2363,7 @@ const Main = (props) => {
       >
         <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: Colorpath.Pagebg }}>
           <View style={Platform.OS === 'android' ? { marginTop: normalize(0), paddingHorizontal: normalize(6) } : { paddingHorizontal: normalize(10) }}>
-            <Image source={Imagepath.Logo} style={{ height: normalize(40), width: normalize(40) }} resizeMode="contain" />
+            <SeasonalLogo variant="small" source={Imagepath.Logo} style={{ height: normalize(40), width: normalize(40) }} resizeMode="contain" />
           </View>
           <HandleTextInput showLine={showLine} nav={props.navigation} takestate={takestate} addit={addit} setFocusedInput={setFocusedInput} focusedInput={focusedInput} />
           <View style={{ flex: 1 }}>
@@ -2394,7 +2415,7 @@ const Main = (props) => {
                 flex: 1,
                 backgroundColor: Colorpath.Pagebg,
               }}>
-                <DashboardMainShimmer />
+                {isChristmas ? <Loader visible={isFocus} festive /> : <DashboardMainShimmer />}
               </View>
             )}
           </View>
@@ -2657,6 +2678,7 @@ const Main = (props) => {
               </TouchableOpacity>
             </View>
           </Modal>
+          {isFocus && shouldRenderDashboardContent && <SnowfallOverlay />}
         </SafeAreaView>
         <Freeze freeze={freeze} />
       </KeyboardAvoidingView>

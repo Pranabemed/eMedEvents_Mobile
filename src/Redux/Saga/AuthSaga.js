@@ -84,12 +84,16 @@ import {
   authCodeVerifyFailure,
   authCodeSignupSuccess,
   authCodeSignupFailure,
+  authCodeConfirmSendSuccess,
+  authCodeConfirmSendFailure,
+  authCodeConfirmVerifySuccess,
+  authCodeConfirmVerifyFailure,
 } from '../Reducers/AuthReducer';
 import { postApi, getApi } from '../../Utils/Helpers/ApiRequest';
 import axios from 'axios';
 import { getBasicAuthorizationHeader } from '../../Utils/Helpers/BasicAuth';
 import getUserAgentJSON from '../../Utils/Helpers/UserAgent';
-import { getPublicIP } from '../../Utils/Helpers/IPServer';
+import { getCountryAndDialCode, getPublicIP } from '../../Utils/Helpers/IPServer';
 import { resolveSignupLocation } from '../../Utils/Helpers/SignupLocation';
 import { clearGuestSignupDraft } from '../../Utils/Helpers/GuestSignupDraft';
 /**
@@ -1493,12 +1497,25 @@ function* persistAuthCodeSessionSaga(reply) {
   yield put(signupSuccess(reply));
 }
 
+function* resolveAuthCodeIpSaga() {
+  let ipAddress = getPublicIP();
+  if (!ipAddress) {
+    try {
+      yield call(getCountryAndDialCode, { forceRefresh: true });
+      ipAddress = getPublicIP();
+    } catch (_) {
+      // Non-fatal fallback
+    }
+  }
+  return ipAddress || '';
+}
+
 export function* authCodeSendSaga(action) {
-  const ipAddress = getPublicIP();
+  const ipAddress = yield call(resolveAuthCodeIpSaga);
   const header = {
     Accept: 'application/json',
     contenttype: 'application/json',
-    IPADDRESS: ipAddress || '',
+    IPADDRESS: ipAddress,
   };
   try {
     const response = yield call(postApi, 'auth-code/send', action.payload, header);
@@ -1519,11 +1536,11 @@ export function* authCodeSendSaga(action) {
 }
 
 export function* authCodeVerifySaga(action) {
-  const ipAddress = getPublicIP();
+  const ipAddress = yield call(resolveAuthCodeIpSaga);
   const header = {
     Accept: 'application/json',
     contenttype: 'application/json',
-    IPADDRESS: ipAddress || '',
+    IPADDRESS: ipAddress,
   };
   try {
     const response = yield call(postApi, 'auth-code/verify', action.payload, header);
@@ -1550,11 +1567,11 @@ export function* authCodeVerifySaga(action) {
 }
 
 export function* authCodeSignupSaga(action) {
-  const ipAddress = getPublicIP();
+  const ipAddress = yield call(resolveAuthCodeIpSaga);
   const header = {
     Accept: 'application/json',
     contenttype: 'application/json',
-    IPADDRESS: ipAddress || '',
+    IPADDRESS: ipAddress,
     skipPhoneNormalization: true,
   };
   try {
@@ -1577,6 +1594,131 @@ export function* authCodeSignupSaga(action) {
       yield put(authCodeSignupSuccess(data));
     } else {
       yield put(authCodeSignupFailure(data || { msg: error?.message || 'Something went wrong. Please try again.' }));
+    }
+  }
+}
+
+function* syncConfirmVerifiedStorageSaga(reply, verifiedPhone) {
+  try {
+    const patch = {
+      ...(reply?.is_verified !== undefined ? { is_verified: reply.is_verified } : {}),
+      ...(reply?.phone_verified !== undefined ? { phone_verified: reply.phone_verified } : {}),
+      ...(verifiedPhone ? { phone: verifiedPhone } : {}),
+    };
+
+    const mergeStoredUser = (raw) => {
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      return JSON.stringify({ ...parsed, ...patch });
+    };
+
+    const [verifyRaw, profRaw, authRaw] = yield call(
+      Promise.all.bind(Promise),
+      [
+        AsyncStorage.getItem(constants.VERIFYSTATEDATA),
+        AsyncStorage.getItem(constants.PROFESSION),
+        AsyncStorage.getItem(constants.AUTH_USER_DATA),
+      ],
+    );
+
+    const nextVerify = mergeStoredUser(verifyRaw);
+    if (nextVerify) yield call(AsyncStorage.setItem, constants.VERIFYSTATEDATA, nextVerify);
+
+    const nextProf = mergeStoredUser(profRaw);
+    if (nextProf) yield call(AsyncStorage.setItem, constants.PROFESSION, nextProf);
+
+    if (authRaw) {
+      const parsedAuth = JSON.parse(authRaw);
+      if (parsedAuth && typeof parsedAuth === 'object' && parsedAuth.user) {
+        parsedAuth.user = { ...parsedAuth.user, ...patch };
+        yield call(AsyncStorage.setItem, constants.AUTH_USER_DATA, JSON.stringify(parsedAuth));
+      }
+    }
+
+    if (reply?.phone_verified !== undefined) {
+      yield call(mobileVer, reply.phone_verified);
+    }
+    if (reply?.is_verified !== undefined) {
+      yield call(emailVerf, reply.is_verified);
+    }
+  } catch (_) {}
+}
+
+export function* authCodeConfirmSendSaga(action) {
+  const items = yield select(getItem);
+  const ipAddress = getPublicIP();
+  const { token, ...body } = action?.payload || {};
+  const authToken = token || items?.token || (yield call(AsyncStorage.getItem, constants.TOKEN));
+  const header = {
+    Accept: 'application/json',
+    contenttype: 'application/json',
+    IPADDRESS: ipAddress || '',
+    skipPhoneNormalization: true,
+    ...(authToken ? { authorization: authToken } : {}),
+  };
+  try {
+    const response = yield call(postApi, 'auth-code/confirm/send', body, header);
+    const data = response?.data;
+    if (typeof data?.result === 'string') {
+      yield put(authCodeConfirmSendSuccess(data));
+    } else {
+      yield put(authCodeConfirmSendFailure(data || { msg: 'Something went wrong. Please try again.' }));
+    }
+  } catch (error) {
+    const data = error?.response?.data;
+    if (typeof data?.result === 'string') {
+      yield put(authCodeConfirmSendSuccess(data));
+    } else {
+      yield put(authCodeConfirmSendFailure(data || { msg: error?.message || 'Something went wrong. Please try again.' }));
+    }
+  }
+}
+
+export function* authCodeConfirmVerifySaga(action) {
+  const items = yield select(getItem);
+  const ipAddress = getPublicIP();
+  const { token, ...body } = action?.payload || {};
+  const authToken = token || items?.token || (yield call(AsyncStorage.getItem, constants.TOKEN));
+  const header = {
+    Accept: 'application/json',
+    contenttype: 'application/json',
+    IPADDRESS: ipAddress || '',
+    skipPhoneNormalization: true,
+    ...(authToken ? { authorization: authToken } : {}),
+  };
+  try {
+    const response = yield call(postApi, 'auth-code/confirm/verify', body, header);
+    const data = response?.data;
+    if (typeof data?.result === 'string') {
+      if (data.result === 'verified') {
+        yield call(syncConfirmVerifiedStorageSaga, data, body?.phone);
+      }
+      yield put(
+        authCodeConfirmVerifySuccess(
+          data.result === 'verified' && body?.phone
+            ? { ...data, verifiedPhone: body.phone }
+            : data,
+        ),
+      );
+    } else {
+      yield put(authCodeConfirmVerifyFailure(data || { msg: 'Something went wrong. Please try again.' }));
+    }
+  } catch (error) {
+    const data = error?.response?.data;
+    if (typeof data?.result === 'string') {
+      if (data.result === 'verified') {
+        yield call(syncConfirmVerifiedStorageSaga, data, body?.phone);
+      }
+      yield put(
+        authCodeConfirmVerifySuccess(
+          data.result === 'verified' && body?.phone
+            ? { ...data, verifiedPhone: body.phone }
+            : data,
+        ),
+      );
+    } else {
+      yield put(authCodeConfirmVerifyFailure(data || { msg: error?.message || 'Something went wrong. Please try again.' }));
     }
   }
 }
@@ -1699,6 +1841,12 @@ const watchFunction = [
   })(),
   (function* () {
     yield takeLatest('Auth/authCodeSignupRequest', authCodeSignupSaga);
+  })(),
+  (function* () {
+    yield takeLatest('Auth/authCodeConfirmSendRequest', authCodeConfirmSendSaga);
+  })(),
+  (function* () {
+    yield takeLatest('Auth/authCodeConfirmVerifyRequest', authCodeConfirmVerifySaga);
   })()
 ];
 

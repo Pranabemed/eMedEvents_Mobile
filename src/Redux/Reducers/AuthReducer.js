@@ -104,6 +104,8 @@ const initialState = {
   authCodeSendResponse: {},
   authCodeVerifyResponse: {},
   authCodeSignupResponse: {},
+  authCodeConfirmSendResponse: {},
+  authCodeConfirmVerifyResponse: {},
   refreshToken: null,
   headerError: null
 };
@@ -1218,10 +1220,56 @@ refreshTokenFailure(state, action) {
       state.error = action.error;
       state.status = action.type;
     },
+    authCodeConfirmSendRequest(state, action) {
+      state.authCodeConfirmSendResponse = {};
+      state.status = action.type;
+    },
+    authCodeConfirmSendSuccess(state, action) {
+      state.authCodeConfirmSendResponse = action.payload;
+      state.status = action.type;
+    },
+    authCodeConfirmSendFailure(state, action) {
+      state.authCodeConfirmSendResponse = action.payload || {};
+      state.error = action.error;
+      state.status = action.type;
+    },
+    authCodeConfirmVerifyRequest(state, action) {
+      state.authCodeConfirmVerifyResponse = {};
+      state.status = action.type;
+    },
+    authCodeConfirmVerifySuccess(state, action) {
+      state.authCodeConfirmVerifyResponse = action.payload;
+      state.status = action.type;
+      if (action.payload?.result === 'verified') {
+        const patch = {
+          ...(action.payload?.is_verified !== undefined ? { is_verified: action.payload.is_verified } : {}),
+          ...(action.payload?.phone_verified !== undefined ? { phone_verified: action.payload.phone_verified } : {}),
+          ...(action.payload?.verifiedPhone ? { phone: action.payload.verifiedPhone } : {}),
+        };
+        if (state.loginResponse?.user) state.loginResponse.user = { ...state.loginResponse.user, ...patch };
+        if (state.signupResponse?.user) state.signupResponse.user = { ...state.signupResponse.user, ...patch };
+        if (state.authCodeVerifyResponse?.user) state.authCodeVerifyResponse.user = { ...state.authCodeVerifyResponse.user, ...patch };
+        if (state.authCodeSignupResponse?.user) state.authCodeSignupResponse.user = { ...state.authCodeSignupResponse.user, ...patch };
+        if (state.verifyResponse && Object.keys(state.verifyResponse).length > 0) {
+          state.verifyResponse = {
+            ...state.verifyResponse,
+            ...patch,
+            ...(state.verifyResponse.user ? { user: { ...state.verifyResponse.user, ...patch } } : {}),
+          };
+        }
+      }
+    },
+    authCodeConfirmVerifyFailure(state, action) {
+      state.authCodeConfirmVerifyResponse = action.payload || {};
+      state.error = action.error;
+      state.status = action.type;
+    },
     clearAuthCodeState(state) {
       state.authCodeSendResponse = {};
       state.authCodeVerifyResponse = {};
       state.authCodeSignupResponse = {};
+      state.authCodeConfirmSendResponse = {};
+      state.authCodeConfirmVerifyResponse = {};
       if (String(state.status || '').startsWith('Auth/authCode')) {
         state.status = '';
       }
@@ -1346,6 +1394,12 @@ export const {
   authCodeSignupRequest,
   authCodeSignupSuccess,
   authCodeSignupFailure,
+  authCodeConfirmSendRequest,
+  authCodeConfirmSendSuccess,
+  authCodeConfirmSendFailure,
+  authCodeConfirmVerifyRequest,
+  authCodeConfirmVerifySuccess,
+  authCodeConfirmVerifyFailure,
   clearAuthCodeState,
 } = AuthSlice.actions;
 /**

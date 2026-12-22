@@ -158,24 +158,6 @@ const handlePress = () => {
     <View style={styles.featureCardOuter}>
       <Pressable onPress={handlePress} style={styles.specailtyfeatureCard}>
         <View style={{ flex: 1 }}>
-          {showOrganization ? (
-            <View style={styles.featureHeader}>
-              <TouchableOpacity
-                onPress={item?.onOrganizerPress}
-                disabled={!item?.organizationUrl}
-                activeOpacity={0.8}
-                style={styles.featureLogoCircle}
-              >
-                {organizationLogo ? (
-                  <Image source={organizationLogo} style={styles.featureLogoImage} resizeMode="cover" />
-                ) : (
-                  <Text style={styles.featureLogoFallback}>{getInitials(organizationName) || ' '}</Text>
-                )}
-              </TouchableOpacity>
-              <Text numberOfLines={1} style={styles.featureOrgName}>{organizationName}</Text>
-            </View>
-          ) : null}
-
           {visibleSpecialities.length ? (
             <View style={styles.featureSpecialityWrap}>
               {visibleSpecialities.map(label => (
@@ -195,6 +177,24 @@ const handlePress = () => {
           <Text numberOfLines={2} style={styles.featureTitle}>
             {getText(item?.title, item?.course_title, item?.conference_name, item?.name, item?.banner_title, item?.heading)}
           </Text>
+
+          {showOrganization ? (
+            <View style={styles.featureHeader}>
+              <TouchableOpacity
+                onPress={item?.onOrganizerPress}
+                disabled={!item?.organizationUrl}
+                activeOpacity={0.8}
+                style={styles.featureLogoCircle}
+              >
+                {organizationLogo ? (
+                  <Image source={organizationLogo} style={styles.featureLogoImage} resizeMode="cover" />
+                ) : (
+                  <Text style={styles.featureLogoFallback}>{getInitials(organizationName) || ' '}</Text>
+                )}
+              </TouchableOpacity>
+              <Text numberOfLines={1} style={styles.featureOrgName}>{organizationName}</Text>
+            </View>
+          ) : null}
           {item?.date ? (
             <View style={styles.featureMetaRow}>
               <Icon name="event" size={17} color="#333333" />
@@ -252,9 +252,10 @@ const ConferenceCardComponent = ({ item, width, dark = false, compact = false })
           </View>
         ) : null}
       </View>
-      {item.kicker ? <Text style={[styles.cardMeta, dark && styles.cardMetaDark]}>{item.kicker}</Text> : null}
       <Text numberOfLines={2} style={[styles.cardTitle, dark && styles.cardTitleDark]}>{item.title}</Text>
-      {!item.kicker ? <Text style={[styles.cardMeta, dark && styles.cardMetaDark]}>{item.by}</Text> : null}
+      {item.kicker || item.by ? (
+        <Text style={[styles.cardMeta, dark && styles.cardMetaDark]}>{item.kicker || item.by}</Text>
+      ) : null}
       <View style={styles.metaGroup}>
         <InfoRow icon="calendar-today" text={item.date} width={width} iconColor={dark ? '#FFFFFF' : '#666666'} />
         <InfoRow icon="place" text={item.location} width={width} iconColor={dark ? '#FFFFFF' : '#666666'} />

@@ -1,3 +1,4 @@
+import SeasonalLogo from '../../Components/SeasonalLogo';
 /**
  * Dashboard trans screen module. Renders a React Native screen or a screen-scoped support component. Exported members: DashboardTrans, profileBack, tarnsListing.
  */
@@ -118,7 +119,7 @@ const tarnsListing = ({ item, index }) => {
                     )}
                 </View>
                 <View style={{ justifyContent: "center", alignItems: "center", paddingVertical: normalize(10) }}>
-                    <Image source={Imagepath.eMedfulllogo} style={{ alignSelf: "center", height: normalize(40), width: normalize(212) }} resizeMode="contain" />
+                    <SeasonalLogo source={Imagepath.eMedfulllogo} style={{ alignSelf: "center", height: normalize(40), width: normalize(212) }} resizeMode="contain" />
                 </View>
                 <View>
                     <FlatList

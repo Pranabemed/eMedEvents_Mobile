@@ -1,3 +1,4 @@
+import SeasonalLogo from '../../Components/SeasonalLogo';
 /**
  * Onboard screen module. Renders a React Native screen or a screen-scoped support component. Exported members: sliderData, COUNTRY_DIAL_CODES, Onboard, _renderItem, onBackPress, getCountryFromIP, fetchCountry, styles.
  */
@@ -10,6 +11,7 @@ import {
     View,
     StyleSheet,
     BackHandler,
+    ScrollView,
     useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,6 +28,7 @@ import { useIsFocused } from '@react-navigation/native';
 import analytics from '@react-native-firebase/analytics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Snackbar from 'react-native-snackbar';
+import {SnowfallOverlay} from '../../Utils/Helpers/ChristmasLoader';
 
 /**
  * Reusable Onboard component.
@@ -83,6 +86,8 @@ const COUNTRY_DIAL_CODES = {
  */
 const Onboard = (props) => {
     const { width } = useWindowDimensions();
+    // Reserve the tallest measured slide so wrapped headings stay inside the carousel.
+    const [slideHeight, setSlideHeight] = useState(normalize(340));
     const [codegt, setCodegt] = useState("");
     const [currentIndex, setCurrentIndex] = useState(0);
     const sliderRef = useRef(null);
@@ -136,7 +141,13 @@ const Onboard = (props) => {
 const _renderItem = ({ item }) => {
         const lines = item.hText.split('\n');
         return (
-            <View style={[styles.slide, { width }]}>
+            <View
+                style={[styles.slide, { width }]}
+                onLayout={({ nativeEvent }) => {
+                    const measuredHeight = Math.ceil(nativeEvent.layout.height);
+                    setSlideHeight(previous => Math.max(previous, measuredHeight));
+                }}
+            >
                 <View style={styles.logoContainer}>
                     <Image
                         source={item?.img}
@@ -282,100 +293,84 @@ const fetchCountry = async () => {
                     source={Imagepath.Onboard}
                     style={styles.imageBackground}
                 >
-                    <View style={styles.sliderContainer}>
-                        <Image source={Imagepath.eMedfulllogo} style={styles.headerLogo} />
-                        <AppIntroSlider
-                            ref={sliderRef}
-                            renderPagination={() => null}
-                            renderItem={_renderItem}
-                            data={sliderData}
-                            keyExtractor={(item) => item.id.toString()}
-                            onSlideChange={handleSlideChange}
-                            showNextButton={false}
-                            showDoneButton={false}
-                            showSkipButton={false}
-                        />
-                    </View>
+                    <ScrollView
+                        contentContainerStyle={styles.screenContent}
+                        showsVerticalScrollIndicator={false}
+                    >
+                        <SeasonalLogo source={Imagepath.eMedfulllogo} style={styles.headerLogo} />
+                        <View style={[styles.sliderContainer, { minHeight: slideHeight }]}>
+                            <AppIntroSlider
+                                ref={sliderRef}
+                                renderPagination={() => null}
+                                renderItem={_renderItem}
+                                data={sliderData}
+                                keyExtractor={(item) => item.id.toString()}
+                                onSlideChange={handleSlideChange}
+                                showNextButton={false}
+                                showDoneButton={false}
+                                showSkipButton={false}
+                            />
+                        </View>
 
-                    <View style={styles.footerContainer}>
-                        <View style={styles.pagerRow}>
-                            {sliderData.map((_, index) => (
-                                <View
-                                    key={index}
-                                    style={[
-                                        styles.pagerDot,
-                                        index === currentIndex ? styles.pagerDotActive : styles.pagerDotInactive
-                                    ]}
+                        <View style={styles.footerContainer}>
+                            <View style={styles.pagerRow}>
+                                {sliderData.map((_, index) => (
+                                    <View
+                                        key={index}
+                                        style={[
+                                            styles.pagerDot,
+                                            index === currentIndex ? styles.pagerDotActive : styles.pagerDotInactive
+                                        ]}
+                                    />
+                                ))}
+                            </View>
+
+                            <View style={styles.guestButtonSlot}>
+                                <Buttons
+                                    onPress={continueAsGuest}
+                                    height={normalize(isCompactWidth ? 48 : 44)}
+                                    width={'100%'}
+                                    loading={''}
+                                    backgroundColor={Colorpath.ButtonColr}
+                                    borderRadius={normalize(5)}
+                                    text={"Start Exploring CME/CE"}
+                                    color={Colorpath.white}
+                                    fontSize={isCompactWidth ? 15 : 17}
+                                    fontFamily={Fonts.InterSemiBold}
+                                    marginTop={normalize(12)}
+                                    fontWeight={"500"}
                                 />
-                            ))}
+                            </View>
+                            <View style={[styles.authRow, isCompactWidth && styles.authRowCompact]}>
+                                <Buttons
+                                    onPress={() => {
+                                        analytics().logEvent('emedevents', {
+                                            id: 3745092,
+                                            item: 'onboardingpage',
+                                            description: "successfully join",
+                                            size: 'L',
+                                        });
+                                        props.navigation.navigate("Login");
+                                    }}
+                                    height={normalize(42)}
+                                    width={'100%'}
+                                    loading={''}
+                                    backgroundColor={Colorpath.white}
+                                    borderRadius={normalize(5)}
+                                    text={"Sign In"}
+                                    color={Colorpath.black}
+                                    fontSize={isCompactWidth ? 16 : 18}
+                                    fontFamily={Fonts.InterSemiBold}
+                                    marginTop={normalize(10)}
+                                    borderColor={"#333333"}
+                                    borderWidth={normalize(0.5)}
+                                    fontWeight={"500"}
+                                />
+                            </View>
                         </View>
-
-                        <View style={styles.guestButtonSlot}>
-                            <Buttons
-                                onPress={continueAsGuest}
-                                height={normalize(isCompactWidth ? 48 : 44)}
-                                width={'100%'}
-                                loading={''}
-                                backgroundColor={Colorpath.ButtonColr}
-                                borderRadius={normalize(5)}
-                                text={"Start Exploring CME/CE"}
-                                color={Colorpath.white}
-                                fontSize={isCompactWidth ? 15 : 17}
-                                fontFamily={Fonts.InterSemiBold}
-                                marginTop={normalize(12)}
-                                fontWeight={"500"}
-                            />
-                        </View>
-                        <View style={[styles.authRow, isCompactWidth && styles.authRowCompact]}>
-                            <Buttons
-                                onPress={() => {
-                                    analytics().logEvent('emedevents', {
-                                        id: 3745092,
-                                        item: 'onboardingpage',
-                                        description: "successfully join",
-                                        size: 'L',
-                                    });
-                                    props.navigation.navigate("Login");
-                                }}
-                                height={normalize(42)}
-                                width={isCompactWidth ? '100%' : '48%'}
-                                loading={''}
-                                backgroundColor={Colorpath.white}
-                                borderRadius={normalize(5)}
-                                text={"Sign In"}
-                                color={Colorpath.black}
-                                fontSize={isCompactWidth ? 16 : 18}
-                                fontFamily={Fonts.InterSemiBold}
-                                marginTop={normalize(10)}
-                                borderColor={"#333333"}
-                                borderWidth={normalize(0.5)}
-                                fontWeight={"500"}
-                            />
-                            <Buttons
-                                onPress={() => {
-                                    props.navigation.navigate("SignUp", {
-                                        phoneCd: {
-                                            phoneCd: codegt || '',
-                                        }
-                                    });
-                                }}
-                                height={normalize(42)}
-                                width={isCompactWidth ? '100%' : '48%'}
-                                loading={''}
-                                backgroundColor={Colorpath.white}
-                                borderRadius={normalize(5)}
-                                text="Sign Up"
-                                color={Colorpath.black}
-                                fontSize={isCompactWidth ? 16 : 18}
-                                fontFamily={Fonts.InterSemiBold}
-                                marginTop={normalize(10)}
-                                borderColor={"#333333"}
-                                borderWidth={normalize(0.5)}
-                                fontWeight={"500"}
-                            />
-                        </View>
-                    </View>
+                    </ScrollView>
                 </ImageBackground>
+                {isFocused && <SnowfallOverlay />}
             </SafeAreaView>
         </>
     );
@@ -392,6 +387,9 @@ const styles = StyleSheet.create({
     safeArea: {
         flex: 1,
         backgroundColor: Colorpath.white,
+    },
+    screenContent: {
+        flexGrow: 1,
     },
     logoContainer: {
         alignItems: 'center',
@@ -411,12 +409,10 @@ const styles = StyleSheet.create({
         alignSelf: "center",
     },
     sliderContainer: {
-        flex: 0.9,
-        justifyContent: 'center',
-        // alignItems:"center"
+        flexGrow: 1,
+        flexShrink: 0,
     },
     slide: {
-        flex: 1,
         justifyContent: 'flex-start',
         alignItems: 'center',
         paddingHorizontal: normalize(10),
@@ -428,7 +424,7 @@ const styles = StyleSheet.create({
         fontSize: 24,
         fontFamily: Fonts.InterBold,
         // width: normalize(330), // Remove fixed width
-        lineHeight: normalize(30),
+        lineHeight: 32,
         fontWeight: "bold"
     },
     footerContainer: {

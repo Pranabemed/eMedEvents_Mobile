@@ -122,6 +122,8 @@ const Imagepath = {
    Mail: require('../Assets/Images/mail.png'),
    NoImg: require('../Assets/Images/noimage.png'),
    GuestPrime: require('../Assets/Images/guestuserPrime.png'),
+   SmallLogo: require('../Assets/Images/smalllogo.png'),
+   BigLogo: require('../Assets/Images/LogoSantacap.png'),
 }
 
 /**

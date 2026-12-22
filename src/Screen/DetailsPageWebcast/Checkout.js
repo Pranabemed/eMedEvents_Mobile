@@ -362,7 +362,18 @@ const Checkout = (props) => {
         }
         return 0;
     };
-    const checkoutBaseAmount = savefull?.discount_value != null && savefull?.total_value != null
+    const hasCouponDiscount = savefull?.discount_value != null &&
+        savefull?.total_value != null &&
+        cleanNumber(savefull.discount_value) > 0;
+    const resolveDiscountedFee = (discountedBase, rawFee) => {
+        if (!hasCouponDiscount) return rawFee;
+        if (discountedBase <= 0) return 0;
+        if (savefull?.transaction_fee != null) {
+            return cleanNumber(cleanNumber(savefull.transaction_fee).toFixed(2));
+        }
+        return rawFee > 0 ? cleanNumber((discountedBase * 0.035).toFixed(2)) : 0;
+    };
+    const checkoutBaseAmount = hasCouponDiscount
         ? cleanNumber(savefull?.total_value)
         : props?.route?.params?.inPersonTicket && routePaymentPrice?.subtotalAmount != null
             ? cleanNumber(routePaymentPrice.subtotalAmount)
@@ -371,17 +382,20 @@ const Checkout = (props) => {
             : routePaymentPrice?.subtotalAmount != null
                 ? cleanNumber(routePaymentPrice?.subtotalAmount)
                 : cleanNumber(routePaymentPrice?.cartData?.subtotal_amount || routePaymentPrice?.cartData?.total_paid_amount || routePaymentPrice?.totalTicketPrice || 0);
-    const checkoutProcessingFeeAmount = getRouteTransactionFee();
+    const rawCheckoutProcessingFeeAmount = getRouteTransactionFee();
+    const checkoutProcessingFeeAmount = resolveDiscountedFee(checkoutBaseAmount, rawCheckoutProcessingFeeAmount);
     const hasCurrentTicketPricing = Array.isArray(ticketSave?.tickets) && ticketSave.tickets.length > 0;
-    const checkoutTotalAmount = hasCurrentTicketPricing
-        ? cleanNumber(ticketSave?.total_amount_with_fee ?? (checkoutBaseAmount + checkoutProcessingFeeAmount).toFixed(2))
-        : routePaymentPrice?.totalTicketPrice != null
-            ? cleanNumber(routePaymentPrice?.totalTicketPrice)
-            : routePaymentPrice?.total_amount_with_fee != null
-                ? cleanNumber(routePaymentPrice?.total_amount_with_fee)
-                : routePaymentPrice?.cartData?.total_amount_with_fee != null
-                    ? cleanNumber(routePaymentPrice?.cartData?.total_amount_with_fee)
-                    : cleanNumber((checkoutBaseAmount + checkoutProcessingFeeAmount).toFixed(2));
+    const checkoutTotalAmount = hasCouponDiscount
+        ? cleanNumber((checkoutBaseAmount + checkoutProcessingFeeAmount).toFixed(2))
+        : hasCurrentTicketPricing
+            ? cleanNumber(ticketSave?.total_amount_with_fee ?? (checkoutBaseAmount + checkoutProcessingFeeAmount).toFixed(2))
+            : routePaymentPrice?.totalTicketPrice != null
+                ? cleanNumber(routePaymentPrice?.totalTicketPrice)
+                : routePaymentPrice?.total_amount_with_fee != null
+                    ? cleanNumber(routePaymentPrice?.total_amount_with_fee)
+                    : routePaymentPrice?.cartData?.total_amount_with_fee != null
+                        ? cleanNumber(routePaymentPrice?.cartData?.total_amount_with_fee)
+                        : cleanNumber((checkoutBaseAmount + checkoutProcessingFeeAmount).toFixed(2));
     /**
 * Build payment price utility.
 * @param {Object} source - Input value.
@@ -389,21 +403,24 @@ const Checkout = (props) => {
 */
 const buildPaymentPrice = (source = {}, currentTicketSave = ticketSave) => {
         const currentTickets = Array.isArray(currentTicketSave?.tickets) ? currentTicketSave.tickets : [];
-        const currentBaseAmount = savefull?.discount_value != null && savefull?.total_value != null
+        const currentBaseAmount = hasCouponDiscount
             ? cleanNumber(savefull.total_value)
             : props?.route?.params?.inPersonTicket && source?.subtotalAmount != null
                 ? cleanNumber(source.subtotalAmount)
             : currentTickets.some(ticket => ticket?.itemamt != null || ticket?.gross_value != null)
                 ? currentTickets.reduce((sum, ticket) => sum + cleanNumber(ticket?.itemamt ?? ticket?.gross_value), 0)
                 : checkoutBaseAmount;
-        const currentProcessingFee = currentTicketSave?.transaction_fee != null
+        const rawCurrentProcessingFee = currentTicketSave?.transaction_fee != null
             ? cleanNumber(currentTicketSave.transaction_fee)
             : currentTickets.length > 0
                 ? currentTickets.reduce((sum, item) => sum + cleanNumber(item?.transaction_fee), 0)
-                : checkoutProcessingFeeAmount;
-        const currentTotalAmount = currentTickets.length > 0
-            ? cleanNumber(currentTicketSave?.total_amount_with_fee ?? (currentBaseAmount + currentProcessingFee).toFixed(2))
-            : checkoutTotalAmount;
+                : rawCheckoutProcessingFeeAmount;
+        const currentProcessingFee = resolveDiscountedFee(currentBaseAmount, rawCurrentProcessingFee);
+        const currentTotalAmount = hasCouponDiscount
+            ? cleanNumber((currentBaseAmount + currentProcessingFee).toFixed(2))
+            : currentTickets.length > 0
+                ? cleanNumber(currentTicketSave?.total_amount_with_fee ?? (currentBaseAmount + currentProcessingFee).toFixed(2))
+                : checkoutTotalAmount;
 
         return {
             ...source,
@@ -412,6 +429,7 @@ const buildPaymentPrice = (source = {}, currentTicketSave = ticketSave) => {
             totalTicketPrice: currentTotalAmount,
             transaction_fee: currentProcessingFee,
             total_amount_with_fee: currentTotalAmount,
+            ...(hasCouponDiscount ? { discount_value: cleanNumber(savefull.discount_value) } : {}),
         };
     };
     /**
